@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- README: the intro video and the demo GIF were re-recorded for v0.7.12 and now show Poly Studio (animals and people). The office and lab scenes are recorded with shadows on (`?shadows=1`, off by default).
+
 ## [0.7.12] - 2026-12-22
 
 ### Added
