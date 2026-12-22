@@ -26,6 +26,8 @@ import { speciesOf } from './critter-core.mjs';
 import { StudioPeople } from './people.js';
 import { personOf, personPlan, typing, PERSON_H, MODEL_H, MODEL_SHOULDER, MODEL_EYE, MODEL_TOP } from './people-core.mjs';
 import { studioCast, onStudioCast } from './cast-pref.mjs';
+import { studioShadows, onStudioShadows } from './shadow-pref.mjs'; // 그림자(기본 켬)
+import { SHADOW_MAP, SUN, fitShadow } from './shadow-core.mjs';
 import { StudioLamps } from './studio-lamps.js';
 import { lampSpot, LAMP_HEX } from './lamp-core.mjs';
 import { roomFrame, endXf } from '../voxel/props.js';
@@ -69,9 +71,9 @@ export class StudioView extends VoxelView {
   static family = 'voxel';
 
   constructor(container, labelContainer, opts = {}) {
-    super(container, labelContainer, opts);
+    super(container, labelContainer, { ...opts, shadows: true }); // 그림자 배선은 늘, 켬/끔은 해의 castShadow 로
     this.crowd = new StudioCrowd(this.scene, { cap: 128 });
-    this.crowd.setShadows(!!(this.renderer && this.renderer.shadowMap && this.renderer.shadowMap.enabled));
+    this.crowd.setShadows(true);
     this._crit = new Map(); // ch.id → { base, C, eff, an, face, W, mk, stool, stK, lift, dyaw, lx, lz, lt, seen }
     this._drawn = [];       // 이번 프레임에 그린 사람(고르기용) {id, x, y, z, h, r}
     this._gcAt = 0;
@@ -96,12 +98,26 @@ export class StudioView extends VoxelView {
     });
     // 사람 직원·탁상 조명
     this.people = new StudioPeople(this.scene);
-    this.people.setShadows(!!(this.renderer && this.renderer.shadowMap && this.renderer.shadowMap.enabled));
+    this.people.setShadows(true);
     this._ppl = new Map(); // ch.id → { model, mk, stool, stK, lift, dyaw, lx, lz, lt, seen, seed }
     this.cast = studioCast();
     this._offCast = onStudioCast((c) => { this.cast = c; this._crit.clear(); this._ppl.clear(); if (this.people) this.people.hideAll(); });
     this.lamps = new StudioLamps(this.scene);
     this.lamps.setDark(!(this.tokens && this.tokens.isLight));
+    // 그림자: 해(DirectionalLight) 하나만. 끄면 그림자 패스가 아예 돌지 않는다(비용 0)
+    this.dir.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP); this.dir.shadow.bias = -0.0004;
+    this.dir.castShadow = studioShadows();
+    this._offShadow = onStudioShadows((on) => { this.dir.castShadow = on; });
+  }
+
+  /** 그림자 범위를 카메라가 보는 바닥에 맞춤(매 프레임, 계산만) */
+  _frameHook(now, dt) {
+    super._frameHook(now, dt);
+    const b = this.layout && this.layout.bounds; if (!this.dir.castShadow || !b) return;
+    const p = this.camera.position, e = this.camera.getWorldDirection(this._shV || (this._shV = new THREE.Vector3()));
+    const f = fitShadow([p.x, p.y, p.z], [e.x, e.y, e.z], b), s = this.dir.shadow, c = s.camera;
+    this.dir.target.position.set(f.x, f.y, f.z); this.dir.position.set(f.x + SUN[0] * 2, f.y + SUN[1] * 2, f.z + SUN[2] * 2);
+    if (this._shR !== f.R || c.right !== f.R) { this._shR = f.R; c.left = -f.R; c.right = f.R; c.top = f.R; c.bottom = -f.R; c.near = 1; c.far = 130 + f.R * 2; c.updateProjectionMatrix(); s.normalBias = f.normalBias; }
   }
 
   /** 지금 사람 직원으로 그리는가(모델을 다 받기 전·실패 시엔 동물) */
@@ -359,6 +375,7 @@ export class StudioView extends VoxelView {
     if (this._disposed) return;
     if (this.crowd) { this.crowd.dispose(); this.crowd = null; }
     if (this._offCast) { this._offCast(); this._offCast = null; }
+    if (this._offShadow) { this._offShadow(); this._offShadow = null; }
     if (this.people) { this.people.dispose(); this.people = null; }
     if (this.lamps) { this.lamps.dispose(); this.lamps = null; }
     if (this._emoMat) { for (const m of Object.values(this._emoMat)) { if (m.map) m.map.dispose(); m.dispose(); } this._emoMat = null; }

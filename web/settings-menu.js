@@ -9,6 +9,7 @@ import { t, lang, langPref, setLangPref } from './i18n.mjs';
 import { quipsOn, setQuipsOn, onQuips } from './voxel/quip-pref.mjs'; // 복셀 생각·말풍선
 import { stencilOn, setStencilOn, onStencil } from './voxel/stencil-pref.mjs'; // 복셀 바닥 스텐실
 import { studioCast, setStudioCast, onStudioCast } from './studio/cast-pref.mjs'; // 폴리 스튜디오 직원(동물·사람)
+import { studioShadows, setStudioShadows, onStudioShadows } from './studio/shadow-pref.mjs'; // 폴리 스튜디오 그림자
 import { labWalkOn, setLabWalkOn, onLabWalk } from './lab/lab-pref.mjs'; // 복셀 연구소 현장 걷기
 import { dangerAlertsOn, setDangerAlertsOn, onDangerAlerts } from './danger-pref.mjs'; // 위험 동작 경고
 import { memGaugeOn, setMemGaugeOn, onMemGauge } from './sysmem-pref.mjs'; // 시스템 메모리 게이지
@@ -144,6 +145,17 @@ function castButton() {
   return b;
 }
 
+/** 폴리 스튜디오 그림자: 켬(기본) ↔ 끔(저장 'ccviz.studioShadows') */
+function shadowButton() {
+  const b = document.createElement('button');
+  b.id = 'btn-studio-shadow'; b.type = 'button'; b.className = 'tb';
+  b.title = t('core.shadow.title');
+  const sync = () => { const on = studioShadows(); b.textContent = t(on ? 'core.shadow.on' : 'core.shadow.off'); b.setAttribute('aria-pressed', String(on)); };
+  b.addEventListener('click', () => setStudioShadows(!studioShadows()));
+  onStudioShadows(sync); sync();
+  return b;
+}
+
 export function mountSettings() {
   ensureCss();
   const top = $('topbar');
@@ -177,7 +189,7 @@ export function mountSettings() {
     row(t('core.settings.row.panel'), panelSideButtons()),
     row(t('core.settings.row.quips'), [quipsButton(), stencilButton()]),
     row(t('core.settings.row.lab'), [labWalkButton()]),
-    row(t('core.settings.row.studio'), [castButton()]), // // 복셀 연구소: 작업 대상 층은 표시 줄(기본 켬) · 현장 걷기
+    row(t('core.settings.row.studio'), [castButton(), shadowButton()]), // // 복셀 연구소: 작업 대상 층은 표시 줄(기본 켬) · 현장 걷기
     row(t('core.settings.row.theme'), [$('btn-theme')]),
     row(t('core.settings.row.sound'), [soundNote]),
     row(t('core.settings.row.live'), [$('btn-pause')]),

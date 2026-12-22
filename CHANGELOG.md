@@ -4,9 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.13] - 2026-12-22
+
+### Added
+
+- **Shadows in Poly Studio, on by default.** Animals, people, robots and furniture now cast soft shadows. The shadow map follows the part of the office you are looking at, so shadows stay crisp up close. Turn them off under ⚙ → Poly Studio → `Shadows` (or `?shadows=0` for one visit) on a slow machine. Voxel Office and Voxel Lab are unchanged (off, `?shadows=1` to try).
+
 ### Changed
 
-- README: the intro video and the demo GIF were re-recorded for v0.7.12 and now show Poly Studio (animals and people). The office and lab scenes are recorded with shadows on (`?shadows=1`, off by default).
+- README: the intro video and the demo GIF were re-recorded for v0.7.12 and now show Poly Studio (animals and people). The office and lab scenes are recorded with shadows on.
 
 ## [0.7.12] - 2026-12-22
 
