@@ -35,7 +35,7 @@ test('곡선 제어점: 두 메인 수직 방향으로 휨, 여러 개면 번갈
 
 test('세션 표식: 색 칸·브랜치·컨텍스트 단계, 칸 없으면 빈 글', () => {
   assert.equal(sessBadgeHtml(null, null), '');
-  const h = sessBadgeHtml(3, { pct: 82, used: 164000, limit: 200000 }, 'feat/<x>');
+  const h = sessBadgeHtml(3, { pct: 30, used: 60000, limit: 200000 }, 'feat/<x>'); // 창 30% = autocompact 기준 대비 75%(과열 → warn)
   assert.match(h, /sess-badge s3/);
   assert.match(h, /lv-warn/);
   assert.match(h, /feat\/&lt;x&gt;/);

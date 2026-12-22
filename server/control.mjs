@@ -97,7 +97,7 @@ export class ControlHub {
     c.lastSeen = t;
     const conn = { seq: ++this._seq, write: (s) => { if (!res.writableEnded && !res.destroyed) res.write(s); } };
     c.conns.push(conn);
-    conn.write(formatEvent('ctl-hello', { id, name: c.name, remote }));
+    conn.write(formatEvent('ctl-hello', { id, name: c.name, remote, ...(this.build ? { build: this.build } : {}) })); // build = 웹 빌드 지문(다르면 화면이 새로고침)
     let gone = false;
     const off = () => {
       if (gone) return;
@@ -114,6 +114,18 @@ export class ControlHub {
     req.on('close', off);
     res.on('error', off);
     return off;
+  }
+
+  /** 웹 빌드 지문이 바뀜 → 연결된 모든 화면에 ctl-build(화면이 쉬는 때 새로고침) */
+  setBuild(build) {
+    const changed = this.build && this.build !== build;
+    this.build = build;
+    if (!changed) return 0;
+    const ev = formatEvent('ctl-build', { build });
+    let n = 0;
+    for (const c of this.clients.values()) for (const conn of c.conns) { conn.write(ev); n++; }
+    this.log(`[ccviz] web build changed → ${build} (${n} screens)`);
+    return n;
   }
 
   /** 지금 화면 목록(관리자 응답용) */

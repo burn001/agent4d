@@ -8,7 +8,7 @@ import { VXA } from '../voxel/vx-art-core.mjs';
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('작업 대상 층이 켜지면 창 풍경 판 없음(3D·2D), 정적 묶음은 켬/끔에 바로 다시 그림', () => {
+test('작업 대상 층이 켜지면 창 풍경 판 없음(3D), 정적 묶음은 켬/끔에 바로 다시 그림', () => {
   const props = src('../voxel/props.js');
   assert.match(props, /art = false \} = \{\}\) \{/, 'buildRoomStatic 에 art 옵션');
   assert.match(props, /const skyOn = ww && !art && wallHigh\(xf, ww, cam\);/, '층이 켜지면 사분면과 무관하게 풍경 없음(유리)');
@@ -16,17 +16,12 @@ test('작업 대상 층이 켜지면 창 풍경 판 없음(3D·2D), 정적 묶�
   assert.match(off, /cam: this\._camQ, art: !!this\.vArt \}\)/, '정적 그리기에 층 상태');
   assert.match(off, /\(this\.vArt \? 'A' : ''\) \+ '\|q'/, '정적 서명에 층 켬/끔');
   assert.match(off, /this\.vArt = null; \}\n\s+this\.staticSig = '';/, '켬/끔 즉시 다시 그림');
-  const v2 = src('../flat/voxel2d.js');
-  assert.match(v2, /if \(ww && !this\.vArt\) \{/, '2D 창 하늘 띠도 층이 켜지면 없음');
-  assert.match(v2, /this\._artStatic = !!this\.vArt; this\._staticVer/, '2D 정적 층 다시 그림');
 });
 
-test('컨텍스트 창 흐림(젖빛 유리) 없앰 — 서류 더미만 남음(3D·2D)', () => {
+test('컨텍스트 창 흐림(젖빛 유리) 없앰 — 서류 더미만 남음(3D)', () => {
   const props = src('../voxel/props.js');
   assert.doesNotMatch(props, /SKY_BY_ID|room\._sky|fogGlass\)\.lerp|pal\.skyMid\)\.lerp/, '창 흐림 상자·하늘 범위 기억 없음');
   assert.match(props, /export function drawCtxWear/, '서류 더미는 그대로');
-  const v2 = src('../flat/voxel2d.js');
-  assert.doesNotMatch(v2, /pal\.fogGlass : pal\.window/, '2D 창 흐림 없음');
 });
 
 test('계획판(복셀 3D) 아래 변은 기동기 대시보드·설비 위 — 바닥에 묻히지 않음', () => {

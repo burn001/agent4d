@@ -1,5 +1,5 @@
 // node --test "web/test/lab-dyn-rigs-a-draw.test.mjs" 기자재 동작(과제 A) 그리기 연결: 3D drawRig 가 id 마다 RigDyn 을 진행(rigDynOf) ·
-// st.ts·reduced·camD 없어도 동작 · 오래 돌던 기자재는 시동 생략 · 5초 안 보인 id 정리 · 2D drawRigs2D 전이·펄스 반환값.
+// st.ts·reduced·camD 없어도 동작 · 오래 돌던 기자재는 시동 생략 · 5초 안 보인 id 정리(2D drawRigs2D 는 2D 연구소와 함께 없어짐).
 // three 는 Color 만 있는 가짜(브라우저·헤드리스 렌더링 없음).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,6 @@ registerHooks({
   },
 });
 const { drawRig, rigDynOf } = await import('../lab/lab-rigs.js');
-const { drawRigs2D } = await import('../flat/lab2d-rigs.js');
 
 const NOW = 2_000_000_000, PAL = { isLight: false };
 function fakeB() {
@@ -75,45 +74,4 @@ test('3D drawRig: 5초 넘게 그리지 않은 id 는 2초마다 정리', () => 
   drawRig(pos, { id: 'g2', t: 306, seed: 0, flash: 0 }, PAL, {}, fakeB().B, node, NOW);
   assert.equal(rigDynOf('g1'), null, '6초 = 정리');
   assert.ok(rigDynOf('g2'));
-});
-
-// 2D
-const CTX_FNS = ['beginPath', 'moveTo', 'lineTo', 'closePath', 'fill', 'stroke', 'arc', 'ellipse', 'rect', 'roundRect', 'fillRect', 'strokeRect', 'fillText', 'save', 'restore'];
-function fakeCtx() { const calls = {}, ctx = { calls }; for (const k of CTX_FNS) ctx[k] = () => { calls[k] = (calls[k] || 0) + 1; }; return ctx; }
-function fakeView(s = 12) {
-  const v = { _s: s, pal: { mat: '#333' }, tokens: { text: '#eee', isLight: false }, _now: 1, reduced: false, vis: new Map(), focusId: null, hoverId: null };
-  v._X = (x) => x * s + 400; v._Y = (z) => z * s + 300;
-  return v;
-}
-const rigPos = { type: 'rig', x: 2, z: 1, theta: 30, rigKind: 'tests' };
-
-test('2D drawRigs2D: 기계마다 _rd2 · 끝 전이 동안 true → 끝나면 false · 출력 펄스 · 중지 덮개 · 움직임 줄이기 = 정지', () => {
-  const view = fakeView(), m = { id: 'q1', node: { id: 'q1', kind: 'bash-bg', status: 'active', meta: {} }, pos: rigPos, flashUntil: 0 };
-  view.vis.set('q1', { drawS: 1 });
-  assert.equal(drawRigs2D(fakeCtx(), view, [m], NOW), true, '진행 = 움직임');
-  assert.ok(m._rd2 && m._rd2.state === 'run');
-  // 출력 펄스: flashUntil 이 새로 잡히면 pulses++
-  m.flashUntil = 1.3; view._now = 1.05; drawRigs2D(fakeCtx(), view, [m], NOW);
-  assert.equal(m._rd2.pulses, 1);
-  // 끝 → 1.4초 동안 true, 그 뒤 false
-  m.node = { ...m.node, status: 'done' };
-  view._now = 2; assert.equal(drawRigs2D(fakeCtx(), view, [m], NOW), true, '끝 전이 중');
-  assert.equal(m._rd2.trans, 'done');
-  view._now = 3; assert.equal(drawRigs2D(fakeCtx(), view, [m], NOW), true);
-  view._now = 3.6; assert.equal(drawRigs2D(fakeCtx(), view, [m], NOW), false, '전이 뒤 정지');
-  // 중지 전이: 덮개(fillRect)
-  const s = { id: 'q2', node: { id: 'q2', kind: 'bash-bg', status: 'active', meta: {} }, pos: rigPos, flashUntil: 0 };
-  view.vis.set('q2', { drawS: 1 });
-  view._now = 5; drawRigs2D(fakeCtx(), view, [s], NOW);
-  s.node = { ...s.node, status: 'stopped' };
-  const c = fakeCtx(); view._now = 5.2; assert.equal(drawRigs2D(c, view, [s], NOW), true);
-  assert.ok(c.calls.fillRect >= 1, '회색 덮개');
-  // 움직임 줄이기: 끝난 기자재는 전이 없이 false
-  const r = { id: 'q3', node: { id: 'q3', kind: 'bash-bg', status: 'active', meta: {} }, pos: rigPos, flashUntil: 0 };
-  view.vis.set('q3', { drawS: 1 }); view.reduced = true;
-  view._now = 7; drawRigs2D(fakeCtx(), view, [r], NOW);
-  r.node = { ...r.node, status: 'done' };
-  view._now = 7.1; assert.equal(drawRigs2D(fakeCtx(), view, [r], NOW), false, '움직임 줄이기 = 정지');
-  assert.equal(r._rd2.ph, 0);
-  assert.ok(LAB.RIG.SIZE > 0);
 });

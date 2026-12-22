@@ -1,10 +1,9 @@
 // node --test "web/test/lab-fx-vis.test.mjs"   [T1-platform-fx] M3·M4 플랫폼 연출 가시성 — 경보(굵은 빗금·붉은 판·굵은 파문·경광등 기둥)·
-// 대량 변경 파도(3초·굵은 띠 3줄·×N 높이·라벨 예산 예약)·움직임 줄이기·선 상한, 2D 판(굵은 선·붉은 채움·×N 알약)
+// 대량 변경 파도(3초·굵은 띠 3줄·×N 높이·라벨 예산 예약)·움직임 줄이기·선 상한
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LAB, LAB_PERF } from '../lab/lab-const.mjs';
 import { LP, labSectorPlan, labPlatformGeometry, labAlarmSectors } from '../lab/lab-platform-core.mjs';
-import { drawPlatformDynamic2D } from '../flat/lab2d-platform.js';
 import { computeLab } from '../lab/lab-layout-core.mjs';
 import { ArtBook, ArtFx, ArtGeo, ARTGEO } from '../artifact-core.mjs';
 import { KI } from '../art-meta.mjs';
@@ -154,39 +153,4 @@ test('(e) 상한: 블록 300 + 경보 + 파도 동시에도 선 ≤ PLATFORM_LIN
   assert.ok(g.nb <= ARTGEO.BOXES && g.ny <= ARTGEO.CYLS);
   assert.ok(plates(g, KI.alarm) <= LAB_PERF.PLATFORM_SECTOR_BOXES);
   assert.ok(g.labels.length <= LAB_PERF.PLATFORM_LABELS);
-});
-
-// ── 2D ──
-function rec2d() { // lineWidth·globalAlpha 를 stroke/fill 때 기록하는 가짜 문맥
-  const log = [], ctx = { log, lineWidth: 1, globalAlpha: 1, strokeStyle: '', fillStyle: '', font: '' };
-  for (const k of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'arc', 'ellipse', 'rect', 'roundRect', 'fillRect', 'strokeRect', 'save', 'restore', 'setLineDash']) ctx[k] = () => { log.push({ op: k }); };
-  ctx.stroke = () => log.push({ op: 'stroke', w: ctx.lineWidth, a: ctx.globalAlpha, c: ctx.strokeStyle });
-  ctx.fill = () => log.push({ op: 'fill', a: ctx.globalAlpha, c: ctx.fillStyle });
-  ctx.fillText = (t) => log.push({ op: 'text', t, font: ctx.font });
-  ctx.measureText = (s) => ({ width: String(s).length * 7 });
-  return ctx;
-}
-test('2D: 경보 구역 옅은 붉은 채움 + 굵은 빗금·동심원(선 폭 ≥ max(2, 0.12·s)·알파 ≥ 0.55), 파도 띠 + ×N 굵은 글자·알약', () => {
-  const S = alarmScene();
-  const room = computeLab([{ id: 'm', kind: 'main', order: 0, status: 'active', label: 'main' }], 'm', null, {}).rooms[0];
-  const s = 12, view = { _s: s, pal: {}, tokens: { text: '#eee', isLight: false }, reduced: false, clock: () => T3 + 1000 };
-  view._X = (x) => x * s + 400; view._Y = (z) => z * s + 300;
-  const W2 = Math.max(2, 0.12 * s);
-  const ctx = rec2d();
-  assert.equal(drawPlatformDynamic2D(ctx, view, room, S.plan, S.book, S.fx, 10.6), true);
-  const red = ctx.log.filter((l) => l.c === '#ef4444');
-  assert.ok(red.some((l) => l.op === 'fill' && l.a > 0.05 && l.a < 0.3), '옅은 붉은 채움');
-  const rs = red.filter((l) => l.op === 'stroke');
-  assert.ok(rs.length >= 4, '빗금 + 동심원');
-  for (const l of rs) { assert.ok(l.w >= W2 - 1e-9, `폭 ${l.w}`); assert.ok(l.a >= 0.55 - 1e-9, `알파 ${l.a}`); }
-  // 파도
-  const B = scene(20, 2); const fx = new ArtFx(); bulkNotes(B.book, B.pid, B.plan, fx, 'f:src0');
-  const v2 = { ...view, clock: () => T3 }, c1 = rec2d();
-  drawPlatformDynamic2D(c1, v2, room, B.plan, B.book, fx, 51.8);
-  const c2 = rec2d();
-  assert.equal(drawPlatformDynamic2D(c2, v2, room, B.plan, B.book, fx, 53.3), true);
-  const t = c2.log.find((l) => l.op === 'text' && l.t === '×6');
-  assert.ok(t && /^(7|8|9)00 /.test(t.font), '×6 굵은 글자');
-  assert.ok(c2.log.some((l) => l.op === 'roundRect'), '바탕 알약');
-  assert.ok(c2.log.filter((l) => l.op === 'stroke' && l.w >= W2 && l.a >= 0.55 - 1e-9).length >= 3, '파도 띠');
 });

@@ -41,7 +41,7 @@ test('§143.3 슬래시 명령: 내장(클라이언트 전용) 명령만 보내�
   assert.match(rd('interact.css'), /\.ix-warn \{/);
 });
 
-test('§143.4 복셀 의뢰인 창구 출처별 연출: 카드에 출처·보낸 세션·첫 몇 단어, 리본 글 ◇/⇄, 리본 수명, 비행 경로, 3D·2D 배선', async () => {
+test('§143.4 복셀 의뢰인 창구 출처별 연출: 카드에 출처·보낸 세션·첫 몇 단어, 리본 글 ◇/⇄, 리본 수명, 비행 경로, 3D 배선', async () => {
   const { clientOp, ClientDesk, CLIENT, cardLabel, cardGlyph, cardPath } = await import('../voxel/client-core.mjs');
   const isMain = () => true;
   const ev = (ix) => ({ type: 'user', nodeId: 's:m', ix: { cat: 'user', ...ix } });
@@ -65,10 +65,6 @@ test('§143.4 복셀 의뢰인 창구 출처별 연출: 카드에 출처·보낸
   assert.match(v3, /v\._isDim && v\._isDim\(c\.from\)/, '보낸 세션이 이 화면에서 흐리면 스크린에서');
   assert.match(v3, /T\.el\.textContent = text/, '리본 글은 글자로만');
   assert.match(v3, /for \(const c of d\.liveTags\(now\)\)/);
-  const v2 = rd('flat/vx2d-extra.js');
-  assert.match(v2, /c\.src !== 'peer' \|\| !c\.from \|\| c\.from === r\.ownerId\) return sc/);
-  assert.match(v2, /for \(const c of d\.liveTags\(now\)\)/);
-  assert.match(v2, /ctx\.fillText\(lab, x, y \+ 0\.5, 210\)/);
   assert.match(rd('voxel/voxel.css'), /\.vx-card-tag \{/);
 });
 

@@ -94,3 +94,20 @@ test('영어 화면(§86): 남은 시간·나이·툴팁·리셋 시각(Intl)', 
     assert.equal(limitsView({ five_hour: W(7, 60), seven_day: null }, NOW).items[0].name, '5-hour');
   } finally { _setLangForTest('ko'); }
 });
+
+test('§160 Fable 주간 게이지: 값이 있을 때만 셋째 항목, null 이면 숨김', () => {
+  const W2 = (pct, inSec) => ({ pct, resetsAt: new Date(NOW + inSec * 1000).toISOString(), source: 'oauth', capturedAt: new Date(NOW - 30000).toISOString() });
+  const base = { ok: true, source: 'oauth', capturedAt: new Date(NOW - 30000).toISOString(), five_hour: null, seven_day: W2(80, 18 * 3600) };
+  assert.deepEqual(limitsView({ ...base, seven_day_fable: null }, NOW).items.map((x) => x.key), ['five_hour', 'seven_day']);
+  assert.deepEqual(limitsView(base, NOW).items.map((x) => x.key), ['five_hour', 'seven_day']);
+  const v = limitsView({ ...base, seven_day_fable: W2(36, 18 * 3600) }, NOW);
+  assert.deepEqual(v.items.map((x) => x.key), ['five_hour', 'seven_day', 'seven_day_fable']);
+  const fb = v.items[2];
+  assert.equal(fb.pctText, '36%');
+  assert.equal(fb.level, 'ok');
+  assert.equal(fb.short, 'F');
+  assert.equal(fb.name, 'Fable 주간');
+  assert.ok(fb.resetText, '재설정까지 남은 시간');
+  // Fable 만 있으면 보이지 않는다(두 창 기준 표시 규칙 유지)
+  assert.equal(limitsView({ ok: true, five_hour: null, seven_day: null, seven_day_fable: W2(36, 3600) }, NOW).visible, false);
+});

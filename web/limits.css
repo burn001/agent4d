@@ -44,6 +44,10 @@
 .lim-row b { font-weight: 700; min-width: 26px; text-align: right; }
 .lim-row.lv-warn b { color: var(--lim-warn); }
 .lim-row.lv-danger b { color: var(--lim-danger); }
+/* Fable 주간까지 세 줄: 같은 30px 높이에 맞춘다 */
+.lim-mini.n3 { gap: 1px; padding: 1px 7px; }
+.lim-mini.n3 .lim-row { font-size: 9px; line-height: 8.5px; }
+.lim-mini.n3 .lim-row .lim-bar { height: 3px; }
 
 .lim-card {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; width: 264px; padding: 10px 12px 8px;

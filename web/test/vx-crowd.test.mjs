@@ -188,7 +188,7 @@ test('끝난 채 붙잡힌 직원(완료 표시 끔): 재배치로 자리가 바
   n.status = 'done'; run(1);
   assert.equal(ch.state, 'seated', '붙잡혀 자리에 남음');
   const other = lay.seat.get(nodes[2].id);
-  ctx.seat = other; ch.target = null; // 재배치(office.js·voxel2d.js 가 자리가 바뀌면 target 을 비움)
+  ctx.seat = other; ch.target = null; // 재배치(office.js 가 자리가 바뀌면 target 을 비움)
   run(10);
   assert.ok(dist(ch.pos, other) < 1e-3, '새 자리로 걸어감');
   assert.equal(ch.state, 'seated');

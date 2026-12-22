@@ -92,16 +92,16 @@ test('2) 분리 기동기(parentId 없음): meta.spawnedBy 메인 구역으로 �
   assert.equal(L3.seat.get('s:c7').zone, 0);
 });
 
-test('3) 연구소 시설 규칙: Agent·워크플로 도구는 포털로 걸어가지 않음(나머지 시설 도구는 그대로) · 3D·2D 갈고리는 연구소 방만', () => {
+test('3) 연구소 시설 규칙: Agent·워크플로 도구는 포털로 걸어가지 않음(나머지 시설 도구는 그대로) · 3D 갈고리는 연구소 방만', () => {
   assert.deepEqual([...LAB_DESK_CATS].sort(), ['agent', 'workflow']);
   for (const c of ['agent', 'workflow']) assert.equal(labWalksToStation(c), false, c);
   for (const c of ['skill', 'mcp', 'monitor', 'notify', 'artifact', 'web', 'shell', 'other']) assert.equal(labWalksToStation(c), true, c);
-  for (const f of ['lab/lab-view.js', 'flat/lab2d.js']) {
+  for (const f of ['lab/lab-view.js']) {
     const src = readFileSync(path.join(WEB, f), 'utf8');
     assert.match(src, /_stationSpot\(ch, cat\) \{\n\s+if \(ch && ch\.room && ch\.room\.type === 'lab' && !labWalksToStation\(cat\)\) return null;\n\s+return super\._stationSpot\(ch, cat\);/, f);
   }
   // 복셀 오피스(바탕)는 takeStation — 11.02. 부터 Agent·워크플로 도구는 소환 창 안에서만(vx-summon.test)
-  for (const f of ['voxel/office.js', 'flat/voxel2d.js']) assert.match(readFileSync(path.join(WEB, f), 'utf8'), /_stationSpot\(ch, cat\) \{ return SUMMON_CATS\.has\(cat\) && !summonAtPortal\(ch, this\._now\) \? null : takeStation\(this\.spots, ch, cat\); \}/, f);
+  for (const f of ['voxel/office.js']) assert.match(readFileSync(path.join(WEB, f), 'utf8'), /_stationSpot\(ch, cat\) \{ return SUMMON_CATS\.has\(cat\) && !summonAtPortal\(ch, this\._now\) \? null : takeStation\(this\.spots, ch, cat\); \}/, f);
 });
 
 /** 회차 claude -p 하나를 연구소에서 60초: 앉은 뒤 전경 Agent 를 열어 둠. lab = true 면 LabView 규칙(포털 null), false 면 예전(포털 자리) */

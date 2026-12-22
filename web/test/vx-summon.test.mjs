@@ -147,15 +147,15 @@ test('6) 예전 규칙 재현: 소환 창 없이 takeStation 이면 120초 내�
   assert.ok(at > 100, `예전: 포털 ${at.toFixed(0)}초`);
 });
 
-test('7) 갈고리: 3D office·2D voxel2d _spawnPoint 가 noteSummon · 스냅샷/quiet 도구는 old · 연구소(LabView·Lab2DView)는 그대로 책상 먼저', () => {
-  for (const f of ['voxel/office.js', 'flat/voxel2d.js']) {
+test('7) 갈고리: 3D office _spawnPoint 가 noteSummon · 스냅샷/quiet 도구는 old · 연구소(LabView)는 그대로 책상 먼저', () => {
+  for (const f of ['voxel/office.js']) {
     const src = readFileSync(path.join(WEB, f), 'utf8');
     assert.match(src, /const p = this\.chars\.get\(n\.parentId\);\r?\n\s+noteSummon\(p, this\._now\);/, f + ' noteSummon');
     assert.match(src, /_stationSpot\(ch, cat\) \{ return SUMMON_CATS\.has\(cat\) && !summonAtPortal\(ch, this\._now\) \? null : takeStation\(this\.spots, ch, cat\); \}/, f);
     assert.match(src, /ch\.addTool\(t\.toolUseId, t\.cat, t\.tool, now - 1, true\)/, f + ' 스냅샷 old');
     assert.match(src, /ev\.tool, (?:this\._)?now, quiet\)/, f + ' quiet old');
   }
-  for (const f of ['lab/lab-view.js', 'flat/lab2d.js']) {
+  for (const f of ['lab/lab-view.js']) {
     const src = readFileSync(path.join(WEB, f), 'utf8');
     assert.match(src, /if \(ch && ch\.room && ch\.room\.type === 'lab' && !labWalksToStation\(cat\)\) return null;\r?\n\s+return super\._stationSpot\(ch, cat\);/, f);
   }

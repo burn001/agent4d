@@ -1,12 +1,11 @@
 // node --test "web/test/lab-dyn-rigs.test.mjs" 기자재 동작(과제 A): RigDyn(활동 지수·누적 위상·전이) · 종류별 가동 부품 · 전이 연출 ·
-// 상자 상한 · 하위 호환 스냅샷(dyn = null) · 할당 0 · 움직임 줄이기 · 2D rigLook 재사용. three·DOM 없음(lab-rig-core·lab2d-core 만).
+// 상자 상한 · 하위 호환 스냅샷(dyn = null) · 할당 0 · 움직임 줄이기. three·DOM 없음(lab-rig-core 만).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LAB, LAB_PERF } from '../lab/lab-const.mjs';
 import {
   RIG_KINDS, RIG_STATES, RIG_HEX, RIG_DYN, newRigDyn, rigDynStep, rigTransK, rigModel, rigParts, _lampForTest,
 } from '../lab/lab-rig-core.mjs';
-import { rigLook } from '../lab/lab2d-core.mjs';
 
 const NOW = 2_000_000_000;
 const NODES = {
@@ -347,12 +346,3 @@ test('종류별 가동·전이 연출: 시험관 펑·LED 막대·기록지·방
   }
 });
 
-test('11) 2D rigLook: 재사용 객체(같은 인자 두 번 = 같은 identity), 값은 그대로', () => {
-  const node = { id: 'b', kind: 'bash-bg', status: 'error', meta: {} };
-  const L1 = rigLook(node, 'tests', 5000, false, 1, 0, false);
-  assert.equal(L1.state, 'fail'); assert.equal(L1.ring, RIG_HEX.dark.fail); assert.equal(L1.kind, 'tests');
-  const L2 = rigLook(node, 'tests', 5000, false, 1, 0, false);
-  assert.equal(L2, L1, 'identity');
-  const L3 = rigLook({ id: 'c', kind: 'bash-bg', status: 'done', meta: {} }, 'meter', 5000, true, 1, 0, true);
-  assert.equal(L3, L1); assert.equal(L3.state, 'done'); assert.equal(L3.ring, RIG_HEX.light.done); assert.equal(L3.anim, false);
-});

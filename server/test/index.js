@@ -69,3 +69,5 @@ import './share.test.mjs'; // 범위 제한 공유 링크
 import './share-details.test.mjs'; // 잠금 등급 details
 import './fg-output.test.mjs'; // 포그라운드 셸 실시간 출력 (등록 누락 수리 11.15.)
 import './music-worker.test.mjs'; // 배경음악 CDN Worker (등록 누락 수리 11.15.)
+import './web-build.test.mjs'; // 웹 빌드 지문·자동 새로고침 알림
+import './startup-speed.test.mjs'; // 첫 기동 속도(허브 budget·shellLines)

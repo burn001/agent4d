@@ -5,15 +5,16 @@
 import { RENDERER_LABEL, RENDERER_ORDER, DIM_LABEL, DIMS } from './renderers.js';
 import { t } from './i18n.mjs';
 
-const VIEW_HINT = { flow: t('app.vsel.hint.flow'), planet: t('app.vsel.hint.planet'), voxel: t('app.vsel.hint.voxel'), lab: t('app.vsel.hint.lab') };
+const VIEW_HINT = { flow: t('app.vsel.hint.flow'), planet: t('app.vsel.hint.planet'), voxel: t('app.vsel.hint.voxel'), lab: t('app.vsel.hint.lab'), studio: t('app.vsel.hint.studio') };
 const DIM_TEXT = { '3d': '3D', '2d': t('app.vsel.dim2d') };
 const DIM_HINT = { '3d': t('app.vsel.hint.3d'), '2d': t('app.vsel.hint.2d') };
 
 /** 메뉴 항목(순서 = 키보드 이동 순서) */
-export function menuItems({ view, dim, pending = null } = {}) {
+export function menuItems({ view, dim, no2d = false } = {}) {
   return [
     ...RENDERER_ORDER.map((v) => ({ group: 'view', value: v, text: RENDERER_LABEL[v], hint: VIEW_HINT[v] || '', checked: v === view })),
-    ...DIMS.map((d) => ({ group: 'dim', value: d, text: DIM_TEXT[d], hint: d === '2d' && pending ? `${DIM_HINT[d]} · ${t('app.vsel.pending', { name: RENDERER_LABEL[pending] })}` : DIM_HINT[d], checked: d === dim })),
+    // 복셀 계열은 2D 판이 없다 — 2D 항목을 흐리게(고를 수 없음)
+    ...DIMS.map((d) => ({ group: 'dim', value: d, text: DIM_TEXT[d], hint: d === '2d' && no2d ? t('app.vsel.no2d') : DIM_HINT[d], checked: d === dim, disabled: d === '2d' && no2d })),
   ];
 }
 
@@ -64,6 +65,7 @@ const CSS = `
   background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .vsel-item:hover, .vsel-item:focus-visible { background: var(--hover); outline: none; }
 .vsel-item:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.vsel-item.off { opacity: .45; cursor: default; } .vsel-item.off:hover { background: none; }
 .vsel-item i { width: 14px; flex: none; text-align: center; font-style: normal; color: var(--accent); }
 .vsel-item b { font-weight: 600; white-space: nowrap; }
 .vsel-item small { margin-left: auto; padding-left: 10px; color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -101,7 +103,7 @@ export function mountViewSelector({ button, get, onView, onDim }) {
     button.appendChild(sp);
     button.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>');
     const dimTxt = s.dim === '2d' ? t('app.vsel.dim2d') : '3D';
-    button.title = t('app.vsel.title', { view: RENDERER_LABEL[s.view], dim: s.dim === '2d' ? t('app.vsel.dim2dParen') : '3D' }) + (s.pending ? t('app.vsel.titlePending', { name: RENDERER_LABEL[s.pending] }) : '') + t('app.vsel.titleKeys');
+    button.title = t('app.vsel.title', { view: RENDERER_LABEL[s.view], dim: s.dim === '2d' ? t('app.vsel.dim2dParen') : '3D' }) + t('app.vsel.titleKeys');
     button.setAttribute('aria-label', t('app.vsel.aria', { view: RENDERER_LABEL[s.view], dim: dimTxt }));
     document.documentElement.setAttribute('data-dim', s.dim); // 2D 전용 CSS
     items = menuItems(s);
@@ -118,6 +120,7 @@ export function mountViewSelector({ button, get, onView, onDim }) {
         b.type = 'button'; b.className = 'vsel-item'; b.tabIndex = -1;
         b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(it.checked));
         b.dataset.group = it.group; b.dataset.value = it.value;
+        if (it.disabled) { b.setAttribute('aria-disabled', 'true'); b.classList.add('off'); }
         b.innerHTML = `<i aria-hidden="true">${it.checked ? '✓' : ''}</i><b></b><small></small>`;
         b.querySelector('b').textContent = it.text;
         b.querySelector('small').textContent = it.hint;
@@ -158,7 +161,7 @@ export function mountViewSelector({ button, get, onView, onDim }) {
     if (!it) return;
     close(false);
     button.blur();
-    if (it.checked) return;
+    if (it.checked || it.disabled) return;
     if (it.group === 'view') onView(it.value); else onDim(it.value);
   }
 

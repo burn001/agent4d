@@ -1,10 +1,10 @@
 // 컨텍스트 사용률 게이지. 신호 열화는 2026-10-30 폐지 — 에이전트별 과열 표현은 각 표현이 heat-core.mjs로 그린다.
 //   const cx = mountCtx({ store, getState: () => ({ focusId, streamAll, sel }) });
-//   cx.noteCtx(ev, prevNode)  — node-update 에 meta.ctx 가 있을 때(병합 전) 부른다. 30·70·90% 첫 넘김·급락이면 ev.ctxNote 를 붙임(패널 줄)
+//   cx.noteCtx(ev, prevNode)  — node-update 에 meta.ctx 가 있을 때(병합 전) 부른다. 과열 단계 경계(창 대비 12·28·36%) 첫 넘김·급락이면 ev.ctxNote 를 붙임(패널 줄)
 //   cx.hover(nodeId|null, pointerEvent) — 노드 툴팁
 // 상단 바·카드 DOM 은 이 모듈이 직접 만든다(index.html 무변경).
-import { ctxNote, ctxShort, ctxTitle, pctText, gaugeLevel, pickGaugeNode, fmtTokens, baseOf, grownOf, heatName } from './ctx-core.mjs';
-import { HEAT_STAGES, heatStageOf } from './heat-core.mjs';
+import { ctxNote, ctxShort, ctxTitle, ctxPctText, ctxBarPct, gaugeLevel, pickGaugeNode, fmtTokens, baseOf, grownOf, heatName } from './ctx-core.mjs';
+import { HEAT_STAGES, heatStageOf, AUTOCOMPACT_PCT } from './heat-core.mjs';
 import { nodeSubtitle } from './node-title.mjs';
 import { t as tr } from './i18n.mjs';
 
@@ -75,12 +75,12 @@ export function mountCtx({ store, getState }) {
       const lv = gaugeLevel(c.pct);
       pill.className = 'ctxg-pill lv-' + lv + (c.estimated ? ' est' : '');
       const pctEl = pill.querySelector('.ctxg-pct');
-      const txt = pctText(c.pct) + (c.estimated ? '?' : '');
+      const txt = ctxPctText(c) + (c.estimated ? '?' : ''); // 주 숫자 = 자동 압축 기준 대비 %(2026-12-09)
       if (pctEl.textContent !== txt) pctEl.textContent = txt;
       const who = pick.why === 'max' ? tr('sound.ctx.who.max') : SESSION_KINDS.has(n.kind) && !n.parentId ? tr('sound.ctx.who.main') : (n.label || '').slice(0, 10);
       const whoEl = pill.querySelector('.ctxg-who');
       if (whoEl.textContent !== who) whoEl.textContent = who;
-      pill.querySelector('.ctxg-bar i').style.width = Math.min(100, c.pct) + '%';
+      pill.querySelector('.ctxg-bar i').style.width = ctxBarPct(c) + '%'; // 막대도 기준 대비(100 에서 자름)
       const title = ctxTitle(c, (pick.why === 'max' ? tr('sound.ctx.highest') : '') + (n.label || n.id)) + NL + tr('sound.ctx.pill.more');
       if (pill.title !== title) pill.title = title;
       if (!card.hidden) { gauge.querySelector('.ctxg-cwho').textContent = (n.label || n.id).slice(0, 40); gauge.querySelector('.ctxg-cdet').textContent = ctxTitle(c).split(NL).slice(0, 3).join(NL) + NL + baseLine(c, gaugeId); }
@@ -88,9 +88,10 @@ export function mountCtx({ store, getState }) {
     if (!card.hidden) {
       // 단계표·설명은 언어가 바뀔 수 있어 카드를 열 때마다 다시 쓴다
       const cur = c ? heatStageOf(c.pct) : -1;
-      const html = HEAT_STAGES.map((x) => `<li${x.stage === cur ? ' class="cur"' : ''}><b>${x.min ? esc(x.min + '%') : '&lt;' + HEAT_STAGES[1].min + '%'}</b> ${esc(heatName(x.stage))}</li>`).join('');
+      // 경계는 게이지 숫자와 같은 축 = 자동 압축 기준 대비 %(min 30·70·90), 옆에 창 대비 %(winMin 12·28·36)
+      const html = HEAT_STAGES.map((x) => `<li${x.stage === cur ? ' class="cur"' : ''}><b>${x.min ? esc(x.min + '%') : '&lt;' + HEAT_STAGES[1].min + '%'}</b> ${esc(heatName(x.stage))} <small>${esc(tr('sound.ctx.win', { p: (x.winMin ? '' : '<') + (x.winMin || HEAT_STAGES[1].winMin) + '%' }))}</small></li>`).join('');
       if (stagesEl.innerHTML !== html) stagesEl.innerHTML = html;
-      const note = tr('sound.ctx.note');
+      const note = tr('sound.ctx.note', { ac: AUTOCOMPACT_PCT, ew: HEAT_STAGES[1].min, eh: HEAT_STAGES[2].min, ec: HEAT_STAGES[3].min, w: HEAT_STAGES[1].winMin, h: HEAT_STAGES[2].winMin, c: HEAT_STAGES[3].winMin });
       if (noteEl.textContent !== note) noteEl.textContent = note;
     }
   }

@@ -11,7 +11,7 @@ const onoff = (v) => (v == null ? null : Object.prototype.hasOwnProperty.call(ON
 /** 명령 표: 값 목록(values) 또는 검사 함수(check). alias 는 같은 명령의 다른 이름 */
 export const CTL_COMMANDS = {
   theme: { values: ['dark', 'light', 'auto'], usage: 'theme dark|light|auto' },
-  view: { values: ['flow', 'planet', 'voxel', 'lab'], alias: { shapes: 'planet', office: 'voxel', laboratory: 'lab', 'voxel-lab': 'lab', voxellab: 'lab', '연구소': 'lab' }, usage: 'view flow|planet|voxel|lab' },
+  view: { values: ['flow', 'planet', 'voxel', 'lab', 'studio'], alias: { shapes: 'planet', office: 'voxel', laboratory: 'lab', 'voxel-lab': 'lab', voxellab: 'lab', '연구소': 'lab', polystudio: 'studio', 'poly-studio': 'studio', animals: 'studio', '스튜디오': 'studio' }, usage: 'view flow|planet|voxel|lab|studio' },
   dim: { values: ['3d', '2d'], usage: 'dim 3d|2d' },
   scope: { usage: 'scope all | project:<name|id> | session:<id|title>' },
   visible: { usage: 'visible all | hide|show|only project:<name> | session:<id>' },

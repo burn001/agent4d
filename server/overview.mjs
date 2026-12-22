@@ -37,6 +37,8 @@ export class OverviewHub {
     this.timer = null;
     this.sleepTimer = null;
     this._ticking = null;
+    this.loading = false; // 첫 계산 중(스냅숏 loading)
+    this._loadingWait = null;
     this.firstSeen = new Map(); // 독립 sdk-cli 후보 sid → 처음 본 시각
     this.projectsState = { projects: [], json: '', at: 0, pending: false };
     this.stopped = false;
@@ -48,17 +50,39 @@ export class OverviewHub {
 
   // ───────────── 수명 ─────────────
 
-  /** 깨어 있지 않으면 깨우고 첫 계산을 기다린다 */
-  async wake() {
+  /**
+   * 깨어 있지 않으면 깨우고 첫 계산을 기다린다.
+   * budgetMs: 그만큼만 기다리고 돌아온다(전체 보기 SSE — 큰 세션을 다 읽을 때까지 첫 화면을 막지 않게). 그동안 붙은 루트만
+   * 스냅숏에 들고, 나머지는 붙는 대로 node-add 로 흘러간다. 첫 계산이 끝나기 전 스냅숏은 loading:true, 끝나면 구독자에게
+   * projects {loaded:true} 를 한 번 보낸다(화면의 '더 읽는 중' 표시를 끔)
+   */
+  async wake({ budgetMs = Infinity } = {}) {
     if (this.stopped) return;
     if (this.sleepTimer) { clearTimeout(this.sleepTimer); this.sleepTimer = null; }
     if (!this.awake) {
       this.awake = true;
+      this.loading = true;
       this.timer = setInterval(() => { this.tick().catch((e) => log('tick', e?.message || e)); }, this.intervalMs);
       this.timer.unref?.();
     }
-    await this.tick();
+    const tk = this.tick();
+    if (this.loading && !this._loadingWait) {
+      const done = () => { this._loadingWait = null; if (!this.loading) return; this.loading = false; this._pushLoaded(); };
+      this._loadingWait = tk.then(done, done);
+    }
+    if (Number.isFinite(budgetMs)) {
+      let tm = null;
+      await Promise.race([tk.catch(() => {}), new Promise((r) => { tm = setTimeout(r, Math.max(0, budgetMs)); })]);
+      clearTimeout(tm);
+    } else await tk;
     if (!this.subs.size) this._scheduleSleep();
+  }
+
+  /** 첫 계산이 끝남 → 구독자에게 projects {loaded:true} */
+  _pushLoaded() {
+    for (const s of this.subs) {
+      try { s.onProjects?.({ projects: this.projectsState.projects, roots: this.rootsPayload(s.inactive), loaded: true }); } catch {}
+    }
   }
 
   _scheduleSleep() {
@@ -72,6 +96,7 @@ export class OverviewHub {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.awake = false;
+    this.loading = false;
     for (const R of [...this.roots.values()]) this._drop(R, { reoffer: false });
     this.owner.clear();
     this.ring = [];
@@ -492,7 +517,7 @@ export class OverviewHub {
     }
     recent.sort((a, b) => (Date.parse(a.ts) || 0) - (Date.parse(b.ts) || 0));
     return {
-      scope: 'all', root: null, seq: this.hseq, nodes,
+      scope: 'all', root: null, seq: this.hseq, nodes, ...(this.loading ? { loading: true } : {}), // 아직 세션을 읽는 중
       recent: recent.slice(-RECENT_MAX).map((e) => (e.node ? { ...e, node: { ...e.node, projectId: e.projectId, rootSessionId: e.rootSessionId } } : e)),
       projects: this.projectsState.projects, roots: this.rootsPayload(inactive),
       conflicts: this.conf.list().map((c) => conflictEvent(c, 'on', new Date().toISOString(), (g) => this._mainOf(g))),

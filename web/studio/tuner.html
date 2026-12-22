@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poly Studio 캐릭터 조절기</title>
+<meta name="claude:search" content="Poly Studio 직원 캐릭터의 화풍을 직접 조절하는 3D 미리보기 도구. 등신, 머리 폭, 팔다리 굵기, 눈 모양, 음영, 외곽선, 걸음 출렁임을 슬라이더로 바꾸면 줄 선 사람들이 바로 바뀐다. 프리셋 네 가지에서 시작하고 고른 값을 복사할 수 있다. 캐릭터 커스터마이저, 스타일 튜너와 비슷하다.">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js": "sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk",
+    "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP"
+  }
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 장난감 공방의 작업대 — 다정하지만 정확한 조절 도구
+   IDEA: 피규어 원형을 깎는 작업대. 무대 위 사람들이 원형, 오른쪽은 조각칼 서랍
+   PICTURE: 화면 대부분을 차지하는 3D 무대(실제 캐릭터가 움직임)
+   COLOUR and TYPE: 하늘색 무대 + 모래색 바닥, 흰 서랍, 산호색 강조 하나 / Gothic A1
+   LAYOUT: 넓으면 무대 | 서랍(360px), 좁으면 무대 위 · 서랍 아래 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121826);--ink:light-dark(#1d2430,#e6ebf3);--mut:light-dark(#5f6b7c,#9aa6b8);--line:light-dark(#e3e7ee,#283246);--acc:#ff6b5b;--acc2:light-dark(#fff0ee,#3a2326);--chip:light-dark(#f3f5f8,#1b2332)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Gothic A1',system-ui,'Malgun Gothic',sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+#stage{position:relative;height:100vh}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:14px}
+.over{position:absolute;left:16px;top:14px;right:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
+.over h1{margin:0 auto 0 0;font-size:22px;line-height:1.1;font-weight:800;color:#1d2430;text-wrap:balance}
+:root[data-theme=dark] .over h1{color:#e6ebf3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .over h1{color:#e6ebf3}}
+.seg{display:inline-flex;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:3px;pointer-events:auto;backdrop-filter:blur(6px)}
+.seg button{border:0;background:none;color:var(--ink);font:inherit;font-size:14px;padding:0 14px;min-height:38px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;font-weight:600}
+#stat{position:absolute;left:16px;bottom:12px;font-size:12px;color:#5f6b7c;pointer-events:none}
+aside{height:100vh;overflow-y:auto;border-left:1px solid var(--line);padding:18px 18px 28px;background:var(--bg)}
+aside h2{font-size:13px;font-weight:800;margin:22px 0 6px;color:var(--mut)}
+.pre{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pre button{font:inherit;text-align:left;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:12px;padding:10px 12px;cursor:pointer;min-height:44px}
+.pre button b{display:block;font-size:15px}.pre button span{font-size:12px;color:var(--mut)}
+.pre button[aria-pressed=true]{border-color:var(--acc);background:var(--acc2)}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;align-items:center;gap:10px;min-height:40px}
+.row label{font-size:14px}.row output{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}
+.row.chg output{color:var(--acc);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+select{font:inherit;font-size:16px;width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink);padding:0 8px}
+.row.sel{grid-template-columns:92px minmax(0,1fr)}
+.tog{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+.acts{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.acts button{font:inherit;font-size:14px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer}
+.acts button.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{margin:10px 0 0;font-size:12px;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
+#msg{font-size:13px;color:var(--acc);min-height:20px;margin-top:6px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (max-width:760px){
+  body{display:block;overflow:auto}
+  #stage{height:58vh;position:sticky;top:0;z-index:1}
+  aside{height:auto;border-left:0;border-top:1px solid var(--line)}
+  .over h1{font-size:18px;width:100%}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wait">3D 무대를 불러오는 중…</div>
+  <div class="over">
+    <h1>캐릭터 조절기</h1>
+    <div class="seg" id="mode" role="group" aria-label="장면">
+      <button data-v="line" aria-pressed="true">줄 서기</button><button data-v="walk" aria-pressed="false">걷기</button><button data-v="run" aria-pressed="false">뛰기</button><button data-v="desk" aria-pressed="false">책상</button>
+    </div>
+    <div class="seg" id="cam" role="group" aria-label="카메라">
+      <button data-v="full" aria-pressed="true">전신</button><button data-v="face" aria-pressed="false">얼굴</button>
+    </div>
+  </div>
+  <div id="stat"></div>
+</div>
+<aside>
+  <h2 style="margin-top:0">출발점</h2>
+  <div class="pre" id="presets"></div>
+  <div id="groups"></div>
+  <h2>보기</h2>
+  <div class="row sel"><label for="expr">표정</label><select id="expr"><option value="auto">자동(기분 따라)</option></select></div>
+  <div class="row"><label for="mood">기분</label><input id="mood" type="range" min="-1" max="1" step="0.05" value="0.3"><output id="moodV">0.30</output></div>
+  <div class="acts">
+    <button class="main" id="copy">값 복사</button>
+    <button id="reset">출발점으로</button>
+    <button id="reseed">다른 사람들</button>
+  </div>
+  <div id="msg" role="status"></div>
+  <pre id="json"></pre>
+</aside>
+<script type="module" src="./tuner.js"></script>
+</body>
+</html>

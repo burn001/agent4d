@@ -10,7 +10,6 @@ import { navPath } from '../voxel/nav-core.mjs';
 import { breakSlots, breakSpot, clientScreen, clientSpot, ixSpot, overseeSpot } from '../voxel/office-core.mjs';
 import { normalizeCmd } from '../control-core.mjs';
 import { renderer2dFor, familyOf, RENDERER_LABEL } from '../renderers.js';
-import { LAB2D_READY } from '../flat/lab2d-ready.mjs';
 import { ART_VIEWS_READY, artInitial } from '../artifact-core.mjs';
 import { MESSAGES } from '../i18n.mjs';
 import { LAB_SFX_NAMES, LAB_BGM_FALLBACK } from '../lab/lab-audio.mjs';
@@ -22,13 +21,12 @@ const tree = (nSub = 6, extra = []) => {
 };
 const bg = (id, parentId, order) => ({ id, kind: 'bash-bg', parentId, order, status: 'active' });
 
-test('등록: ctl view lab·별칭, 2D 는 복셀 오피스 2D + 준비 중, 작업 대상 층 기본 켬(연구소만), 계열 voxel', () => {
+test('등록: ctl view lab·별칭, 2D 판 없음(3D 만), 작업 대상 층 기본 켬(연구소만), 계열 voxel', () => {
   assert.deepEqual(normalizeCmd('view', { value: 'lab' }).args, { value: 'lab' });
   assert.deepEqual(normalizeCmd('view', { value: 'laboratory' }).args, { value: 'lab' });
   assert.deepEqual(normalizeCmd('view', { value: '연구소' }).args, { value: 'lab' });
-  const r = renderer2dFor('lab');
-  assert.equal(r.pending, LAB2D_READY ? null : 'lab'); assert.equal(r.base, LAB2D_READY ? 'lab' : 'voxel'); // 평면도 담당이 LAB2D_READY 를 켜면 Lab2DView
-  assert.equal(renderer2dFor('voxel').pending, null);
+  assert.equal(renderer2dFor('lab'), null, '§170 복셀 계열은 2D 판 없음');
+  assert.equal(renderer2dFor('voxel'), null);
   assert.equal(familyOf('lab'), 'voxel'); assert.equal(familyOf('flow'), 'flow');
   assert.ok(ART_VIEWS_READY.has('lab'));
   assert.equal(artInitial('lab', null, null), true, '연구소: 저장값 없으면 켬(D4)');
@@ -39,7 +37,7 @@ test('등록: ctl view lab·별칭, 2D 는 복셀 오피스 2D + 준비 중, 작
 });
 
 test('i18n: 연구소 키(en Voxel Lab · ko 복셀 연구소)', () => {
-  for (const k of ['app.renderer.lab', 'app.vsel.hint.lab', 'scene.mode.lab', 'scene.room.lab', 'flat.mode.lab', 'flat.pendingVia', 'app.leg.lab1', 'app.leg.lab4']) {
+  for (const k of ['app.renderer.lab', 'app.vsel.hint.lab', 'scene.mode.lab', 'app.leg.lab1', 'app.leg.lab4']) {
     assert.ok(MESSAGES.en[k] && MESSAGES.ko[k], k);
   }
   assert.equal(MESSAGES.en['app.renderer.lab'], 'Voxel Lab');

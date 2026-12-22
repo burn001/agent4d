@@ -1,29 +1,43 @@
 // 컨텍스트 사용률 게이지의 순수 규칙. DOM·three 없음 — node --test 대상.
 // 신호 열화는 2026-10-30 폐지 — 에이전트별 과열 표현(heat-core.mjs)으로 대체.
-import { levelOf as limitLevel, WARN_PCT, DANGER_PCT } from './limits.js';
+import { WARN_PCT, DANGER_PCT } from './limits.js';
 import { t as tr, fmtNum } from './i18n.mjs';
-import { HEAT, HEAT_STAGES, heatStageOf } from './heat-core.mjs';
+import { HEAT_STAGES, heatStageOf, acPctOf } from './heat-core.mjs';
 
 export { WARN_PCT, DANGER_PCT };
 
-/** 급락(compact) 판정에 쓰는 이전 값 하한(%) — 이보다 낮던 세션의 하락은 패널에 '정리' 줄을 남기지 않는다 */
+// 2026-12-09: 색·패널 줄·급락 판정은 과열 단계와 같은 기준 — autocompact 기준(창의 AUTOCOMPACT_PCT 40%) 대비 %.
+// 2026-12-09 사용자 결정(표기): 화면 주 숫자·게이지 막대도 자동 압축 기준 대비 %(acPctOf — 100 을 넘으면 그대로 적고 막대만 100 에서 자름).
+// 창 대비 %·토큰 수는 툴팁·카드·패널 줄에 함께 적는다(ctxShort `90% · 창 36% · 360k/1M`). meta.ctx.pct 자체는 그대로 창 대비.
+
+/** 급락(compact) 판정에 쓰는 이전 값 하한(autocompact 기준 대비 %, 창 대비 12%) — 이보다 낮던 세션의 하락은 패널에 '정리' 줄을 남기지 않는다 */
 export const DROP_MIN_PCT = 30;
+/** 급락으로 볼 최소 하락 폭(autocompact 기준 대비 %p, 창 대비 6%p) */
+export const DROP_MIN_FALL = 15;
 
-/** 게이지 색 단계: 기존 한도 게이지와 같은 규칙(70%↑ warn, 90%↑ danger) */
-export const gaugeLevel = (pct) => limitLevel(pct);
+/** 게이지 색 단계: 과열 단계를 따른다(과열 ↑ warn, 위험 ↑ danger — 창 대비 28%·36%). 값이 없으면 none */
+export function gaugeLevel(pct) {
+  if (pct == null || !Number.isFinite(Number(pct))) return 'none';
+  const s = heatStageOf(pct);
+  return s >= 3 ? 'danger' : s >= 2 ? 'warn' : 'ok';
+}
 
+/** 창 대비 % → autocompact 기준 대비 %(자르지 않음 — 급락 폭 비교용) */
+const effRaw = (pct) => acPctOf(pct) ?? 0;
 /**
  * 급락(= /compact·자동 compact, 같은 세션에서 컨텍스트가 크게 줄어듦) 판정.
- * 이전 30%(DROP_MIN_PCT) 이상에서 15%p 넘게, 그리고 이전의 70% 이하로 떨어졌을 때.
+ * autocompact 기준 대비로 이전 30%(DROP_MIN_PCT) 이상에서 15%p(DROP_MIN_FALL) 넘게, 그리고 이전의 70% 이하로 떨어졌을 때
+ * (창 대비로는 이전 12% 이상·6%p 이상 하락).
  */
 export function isCtxDrop(prev, next) {
   if (!prev || !next || !Number.isFinite(prev.pct) || !Number.isFinite(next.pct)) return false; // pct null(창 모름)은 급락 아님
-  return prev.pct >= DROP_MIN_PCT && prev.pct - next.pct >= 15 && next.pct <= prev.pct * 0.7;
+  const a = effRaw(prev.pct), b = effRaw(next.pct);
+  return a >= DROP_MIN_PCT && a - b >= DROP_MIN_FALL && next.pct <= prev.pct * 0.7;
 }
 
-/** 패널에 줄을 남길 구간(30·70·90 을 넘을 때만 — 매 응답마다 줄이 생기지 않게) */
-export const NOTE_BANDS = [HEAT.WARM_PCT, WARN_PCT, DANGER_PCT]; // 첫 칸 = 과열 데움 시작(30)과 같게
-export function bandOf(pct) { let b = 0; for (const t of NOTE_BANDS) if (pct >= t) b++; return b; }
+/** 패널에 줄을 남길 구간 = 과열 단계 경계(창 대비 12·28·36%, 넘을 때만 — 매 응답마다 줄이 생기지 않게) */
+export const NOTE_BANDS = HEAT_STAGES.slice(1).map((x) => x.winMin);
+export const bandOf = (pct) => heatStageOf(pct);
 
 /**
  * node-update 의 ctx 변화 → 패널 줄 메모. 없으면 null.
@@ -33,7 +47,7 @@ export function ctxNote(prev, next) {
   if (!next || !Number.isFinite(next.pct)) return null; // 창을 모르면 패널 줄 없음
   if (isCtxDrop(prev, next)) return { kind: 'drop', from: prev.pct, to: next.pct };
   const b0 = prev ? bandOf(prev.pct) : 0, b1 = bandOf(next.pct);
-  if (b1 > b0) return { kind: 'up', pct: next.pct, level: gaugeLevel(next.pct) };
+  if (b1 > b0) return { kind: 'up', pct: next.pct, level: gaugeLevel(next.pct), stage: b1 };
   return null;
 }
 
@@ -47,20 +61,29 @@ export function pctText(p) {
   if (p == null || !isFinite(p)) return '—';
   return (p >= 10 ? Math.round(p) : Math.round(p * 10) / 10) + '%';
 }
+/** 표기용 기준 대비 %(자르지 않음). 창을 모르면 null */
+export const ctxAcPct = (c) => (c && c.pct != null ? acPctOf(c.pct) : null);
+/** 주 숫자: 자동 압축 기준 대비 % 글자(`90%`, 넘으면 `113%`). 값이 없으면 '—' */
+export const ctxPctText = (c) => pctText(ctxAcPct(c));
+/** 게이지 막대 길이(0～100, 기준 대비 % 를 100 에서 자름) */
+export function ctxBarPct(c) {
+  const a = ctxAcPct(c);
+  return a == null ? 0 : Math.min(100, a);
+}
 // 창 크기 근거(tag·observed·family·unknown, 옛 기록 default) → 사전 sound.ctx.basis.<키>
 const basisText = (b) => (['tag', 'observed', 'family', 'default', 'unknown'].includes(b) ? tr(`sound.ctx.basis.${b}`) : '');
-/** 짧은 표시: `42% · 84k/200k` (추정이면 분모 뒤 `?`) */
+/** 짧은 표시: `90% · 창 36% · 360k/1M` — 기준 대비 % · 창 대비 % · 토큰 (추정이면 분모 뒤 `?`) */
 export function ctxShort(c) {
   if (!c) return '';
-  if (!c.limit) return `${fmtTokens(c.used)} · ${tr('sound.ctx.winUnknown')}`; // 창을 모름 — 비율 없이 토큰 수만
-  return `${pctText(c.pct)} · ${fmtTokens(c.used)}/${fmtTokens(c.limit)}${c.estimated ? '?' : ''}`;
+  if (!c.limit || c.pct == null) return `${fmtTokens(c.used)} · ${tr('sound.ctx.winUnknown')}`; // 창을 모름 — 비율 없이 토큰 수만
+  return `${ctxPctText(c)} · ${tr('sound.ctx.win', { p: pctText(c.pct) })} · ${fmtTokens(c.used)}/${fmtTokens(c.limit)}${c.estimated ? '?' : ''}`;
 }
-/** 툴팁 여러 줄: 사용량 · 창 근거 · 과열 단계(창 대비 %) · 출처 */
+/** 툴팁 여러 줄: 사용량(자동 압축 기준 대비 % · 창 대비 % · 토큰) · 창 근거 · 과열 단계 · 출처 */
 export function ctxTitle(c, name = '') {
   if (!c) return name ? `${name}\n${tr('sound.ctx.none')}` : tr('sound.ctx.none');
   return [
     name && name,
-    c.limit ? tr('sound.ctx.t.used', { pct: pctText(c.pct), used: fmtNum(Number(c.used)), limit: fmtNum(Number(c.limit)) }) : tr('sound.ctx.t.usedUnknown', { used: fmtNum(Number(c.used)) }),
+    c.limit && c.pct != null ? tr('sound.ctx.t.used', { ac: ctxPctText(c), pct: pctText(c.pct), used: fmtNum(Number(c.used)), limit: fmtNum(Number(c.limit)) }) : tr('sound.ctx.t.usedUnknown', { used: fmtNum(Number(c.used)) }),
     tr('sound.ctx.t.window', { basis: basisText(c.basis) || (c.estimated ? tr('sound.ctx.estimated') : '') }),
     tr('sound.ctx.t.heat', { stage: heatName(heatStageOf(c.pct)) }),
     tr('sound.ctx.t.source'),

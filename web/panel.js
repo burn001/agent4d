@@ -7,6 +7,7 @@ import { insertIndexDesc, splitArrivals, atTop, keepAnchor } from './panel-order
 import { nodeSubtitle } from './node-title.mjs';
 import { ixHtml, ensureIxCss, userWho } from './ix-core.mjs'; // 범주 글리프·요약 · 보낸 이
 import { t, fmtTime, fmtNum } from './i18n.mjs';
+import { acPctOf } from './heat-core.mjs'; // 패널 줄 숫자 = 자동 압축 기준 대비 %(2026-12-09)
 import './panel-side.mjs'; // 저장된 패널 위치를 처음 그리기 전에 body 에 반영
 import './md-links.js'; // 각주 왕복 링크
 import './math.js'; // 수식 조판(수식이 있을 때만 로컬 KaTeX)
@@ -302,12 +303,14 @@ export class Panel {
         else if (p.meta && 'skill' in p.meta && p.meta.skill) msg = `<span class="tag skill">${t('app.panel.tag.skill')}</span>${escapeHtml(t('app.panel.skillInUse', { name: p.meta.skill }))}`;
         else if (p.parentId) msg = `<span class="tag">${t('app.panel.tag.link')}</span><span class="dim">${t('app.panel.reparent')}</span>`;
         else if (ev.ctxNote && p.meta && p.meta.ctx) {
-          // 컨텍스트 사용률: 30·70·90% 를 넘을 때와 급락(compact)만 한 줄
-          const c = p.meta.ctx, k = ev.ctxNote;
-          const tok = `<span class="dim">${Math.round(c.used / 1000)}k / ${Math.round(c.limit / 1000)}k${c.estimated ? t('app.panel.ctxEstimated') : ''}</span>`;
+          // 컨텍스트 사용률: 과열 단계 경계(자동 압축 기준 대비 30·70·90% = 창 대비 12·28·36%)를 넘을 때와 급락(compact)만 한 줄.
+          // 숫자는 자동 압축 기준 대비 %(게이지와 같은 축), 흐린 꼬리에 창 대비 %·토큰
+          const c = p.meta.ctx, k = ev.ctxNote, ac = (x) => Math.round(acPctOf(x) ?? 0);
+          const winP = Number(c.pct), winTxt = Number.isFinite(winP) ? t('app.panel.ctxWin', { p: winP >= 10 ? Math.round(winP) : Math.round(winP * 10) / 10 }) + ' · ' : '';
+          const tok = `<span class="dim">${winTxt}${Math.round(c.used / 1000)}k / ${Math.round(c.limit / 1000)}k${c.estimated ? t('app.panel.ctxEstimated') : ''}</span>`;
           msg = k.kind === 'drop'
-            ? `<span class="tag ok">${t('app.panel.tag.compact')}</span>${t('app.panel.ctxDrop', { a: Math.round(k.from), b: Math.round(k.to) })} ${tok}`
-            : `<span class="tag ${k.level === 'danger' ? 'err' : k.level === 'warn' ? 'stop' : ''}">${t('app.panel.tag.ctx')}</span>${Math.round(k.pct)}%${k.pct >= 75 ? t('app.panel.ctxAdvice') : ''} ${tok}`;
+            ? `<span class="tag ok">${t('app.panel.tag.compact')}</span>${t('app.panel.ctxDrop', { a: ac(k.from), b: ac(k.to) })} ${tok}`
+            : `<span class="tag ${k.level === 'danger' ? 'err' : k.level === 'warn' ? 'stop' : ''}">${t('app.panel.tag.ctx')}</span>${ac(k.pct)}%${k.stage >= 2 ? t('app.panel.ctxAdvice') : ''} ${tok}`;
         }
         else return null; // lastActivityAt 같은 잡음은 숨김
         break;

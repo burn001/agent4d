@@ -63,6 +63,7 @@ export default {
     'cards.project': 'Project',
     'cards.lim.5h': '5h {p}%',
     'cards.lim.7d': '7d {p}%',
+    'cards.lim.fable': 'Fable 7d {p}%',
     'cards.lim.line': 'Account limits {parts}',
     'cards.lim.stale': 'stale',
 
@@ -429,6 +430,7 @@ export default {
     'cards.project': '프로젝트',
     'cards.lim.5h': '5시간 {p}%',
     'cards.lim.7d': '7일 {p}%',
+    'cards.lim.fable': 'Fable 주간 {p}%',
     'cards.lim.line': '계정 한도 {parts}',
     'cards.lim.stale': '오래됨',
 

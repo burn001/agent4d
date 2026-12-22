@@ -34,7 +34,8 @@ const kst = (iso) => (iso ? new Date(Date.parse(iso) + 9 * 3600e3).toISOString()
 export function textLine(L) {
   const w = (name, x) => (x ? t('lim.textWin', { name, pct: x.pct, at: kst(x.resetsAt), est: x.estimated ? t('lim.textEst') : '', left: x.resetsInSec != null ? t('lim.textLeft', { remain: remain(x.resetsInSec) }) : '' }) : `${name} —`);
   const tail = [L.stale ? t('lim.textStale') : '', L.error ? t('lim.textErr', { kind: `${L.error.kind}${L.error.status ? ` ${L.error.status}` : ''}`, msg: L.error.message || '' }) : ''].filter(Boolean).join(' · ');
-  return `${w('5h', L.five_hour)} · ${w('7d', L.seven_day)}${tail ? ' · ' + tail : ''}`;
+  const fable = L.seven_day_fable ? ` · ${w('Fable 7d', L.seven_day_fable)}` : ''; // 값이 있을 때만
+  return `${w('5h', L.five_hour)} · ${w('7d', L.seven_day)}${fable}${tail ? ' · ' + tail : ''}`;
 }
 
 export async function main(argv = process.argv.slice(2), { out = (s) => process.stdout.write(s + '\n'), collectorOpts = {} } = {}) {

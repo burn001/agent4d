@@ -3,13 +3,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { menuItems, triggerText, menuKey, popVertical } from '../viewsel.mjs';
+import { MESSAGES } from '../i18n.mjs';
 
-test('menuItems: 표현 4종 + 화면 3D·2D, 지금 값 표시, 2D 준비 중 알림', () => {
+test('menuItems: 표현 5종 + 화면 3D·2D, 지금 값 표시, 2D 판 없는 표현이면 2D 항목 끔(no2d)', () => {
   const it = menuItems({ view: 'planet', dim: '2d' });
-  assert.deepEqual(it.map((x) => `${x.group}:${x.value}`), ['view:flow', 'view:planet', 'view:voxel', 'view:lab', 'dim:3d', 'dim:2d']);
+  assert.deepEqual(it.map((x) => `${x.group}:${x.value}`), ['view:flow', 'view:planet', 'view:voxel', 'view:lab', 'view:studio', 'dim:3d', 'dim:2d']);
   assert.deepEqual(it.filter((x) => x.checked).map((x) => x.value), ['planet', '2d']);
   assert.equal(it[2].text, '복셀 오피스');
-  assert.match(menuItems({ view: 'voxel', dim: '2d', pending: 'voxel' })[5].hint, /준비 중/);
+  assert.equal(it[6].disabled, false, 'no2d 없으면 2D 켜짐');
+  const v = menuItems({ view: 'voxel', dim: '3d', no2d: true }), d2 = v.find((x) => x.group === 'dim' && x.value === '2d');
+  assert.equal(d2.disabled, true); assert.equal(d2.hint, MESSAGES.ko['app.vsel.no2d']);
+  assert.equal(v.find((x) => x.value === '3d').disabled, false, '3D 는 그대로');
+  const f2 = menuItems({ view: 'flow', dim: '2d', no2d: false }).find((x) => x.group === 'dim' && x.value === '2d');
+  assert.equal(f2.disabled, false); assert.notEqual(f2.hint, MESSAGES.ko['app.vsel.no2d']);
+  assert.ok(MESSAGES.en['app.vsel.no2d'] && MESSAGES.en['app.flash.no2d'] && MESSAGES.ko['app.flash.no2d']);
   assert.equal(it[3].text, '복셀 연구소');
   assert.equal(triggerText('flow', '3d'), '표현: 흐름 · 3D');
   assert.equal(triggerText('voxel', '2d'), '표현: 복셀 오피스 · 2D');

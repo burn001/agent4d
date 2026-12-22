@@ -19,7 +19,7 @@ export function ensureEffortUiCss() {
   (document.head || document.documentElement).appendChild(s);
 }
 
-const WHERE = { flow: 'flow', planet: 'planet', voxel: 'voxel', lab: 'lab' };
+const WHERE = { flow: 'flow', planet: 'planet', voxel: 'voxel', lab: 'lab', studio: 'voxel' };
 /** 범례 문구(순수): 표현 id → '추론 effort — 칸이 많을수록 깊게(흐름: 기둥도 높아짐)', 모르면 세 설명 모두 */
 export function effortLegendText(mode) {
   const w = WHERE[mode];

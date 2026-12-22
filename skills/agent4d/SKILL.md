@@ -64,8 +64,8 @@ Show the link from `url` (or from `start`) to the user and suggest opening it in
 - **Stop:** `$A4D stop` stops everything `start` launched.
 - **Update:** `$A4D update` (see step 2). `update` restarts a running server with the same options.
 - **All commands and options:** `$A4D help`.
-- **2D mode** for slow machines or browsers without WebGL: the 3D/2D button in the top bar, or add `&dim=2d` to the link.
-- **Views:** Flow (default), Planet, Voxel Office and Voxel Lab, chosen from the view menu in the top bar (or `&view=planet`, `&view=voxel`, `&view=lab`).
+- **2D mode** for slow machines or browsers without WebGL (Flow and Planet only; the voxel views are 3D only): the 3D/2D button in the top bar, or add `&dim=2d` to the link.
+- **Views:** Flow (default), Planet, Voxel Office, Voxel Lab and Poly Studio, chosen from the view menu in the top bar (or `&view=planet`, `&view=voxel`, `&view=lab`, `&view=studio`).
 - **Replay:** pick a past or running session in the viewer and play it from the start at 0.5×–32×, with a scrubbable timeline.
 - **Try without real data:** `npm run demo` inside the clone shows a synthetic session tree.
 

@@ -237,7 +237,7 @@ export function leaveKey(status) { return status === 'error' ? 'leave.error' : s
 
 /**
  * 캐릭터 상태 → 생각 풍선 상황(없으면 null). s = {role, state, status, onBreak, oversee, stretch, toolCat, toolAge, thinkFor,
- * fails(최근 실패 수), ctxPct, hour(가상 시각의 지역 시), atDesk}
+ * fails(최근 실패 수), ctxPct(autocompact 기준 대비 % — heat-core ctxEffPctOf, 70·90 = 과열·위험 경계), hour(가상 시각의 지역 시), atDesk}
  */
 export function thoughtOf(s, r = 0) {
   if (!s) return null;

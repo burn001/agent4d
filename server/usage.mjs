@@ -78,12 +78,24 @@ export function parseUsageBody(text, nowMs = Date.now()) {
     if (isSeven) return { pct: p, resetsAt: new Date(nextSaturday13Kst(nowMs)).toISOString(), estimated: true };
     return { pct: p, resetsAt: null, estimated: false };
   };
-  const out = { five_hour: pick(j.five_hour, false), seven_day: pick(j.seven_day, true) };
+  const out = { five_hour: pick(j.five_hour, false), seven_day: pick(j.seven_day, true), seven_day_fable: pickFable(j, pick) };
   if (!out.five_hour && !out.seven_day) {
     const msg = j.error ? scrub(typeof j.error === 'string' ? j.error : j.error.message || JSON.stringify(j.error)) : '응답에 five_hour·seven_day 없음';
     return { error: { kind: 'shape', message: msg } };
   }
   return out;
+}
+
+/**
+ * Fable 모델 주간 한도. 응답 limits[] 의 kind 'weekly_scoped' + scope.model(display_name 또는 id 에 'fable') 항목.
+ * percent·resets_at 을 다른 창과 같은 모양으로. 직접 칸(seven_day_fable)이 생기면 그것을 먼저 쓴다. 없으면 null
+ */
+export function pickFable(j, pick) {
+  if (j.seven_day_fable && typeof j.seven_day_fable === 'object') { const d = pick(j.seven_day_fable, true); if (d) return d; }
+  if (!Array.isArray(j.limits)) return null;
+  const isFable = (m) => !!m && typeof m === 'object' && [m.display_name, m.id].some((x) => typeof x === 'string' && /fable/i.test(x));
+  const hit = j.limits.find((x) => x && typeof x === 'object' && x.kind === 'weekly_scoped' && isFable(x.scope?.model));
+  return hit && hit.percent != null ? pick({ utilization: hit.percent, resets_at: hit.resets_at }, true) : null;
 }
 
 /** 자격증명 파일에서 토큰·플랜·만료를 읽는다. 반환값은 호출자 지역 변수로만 쓴다 */
@@ -101,7 +113,7 @@ export function readCredentials(file) {
 
 /**
  * 독립 수집기. start() 하면 스스로 주기를 정해 부른다. 서버·CLI(bin/limits.mjs) 양쪽에서 쓴다.
- * value = { capturedAt, five_hour:{pct,resetsAt,estimated}|null, seven_day:…|null } (마지막 성공 값)
+ * value = { capturedAt, five_hour:{pct,resetsAt,estimated}|null, seven_day:…|null, seven_day_fable:…|null } (마지막 성공 값)
  */
 export class UsagePoller {
   constructor({ home = homeDir(), claudeDir = claudeHome(), fetchImpl = globalThis.fetch, now = () => Date.now(),
@@ -316,7 +328,7 @@ export class UsagePoller {
     }
     const v = parseUsageBody(r.text, nowMs);
     if (v.error) return this._fail({ ...v.error, status: 200, ...(r.ctype ? { contentType: scrub(r.ctype, 60) } : {}) }, nowMs);
-    this.value = { capturedAt: new Date(this.now()).toISOString(), five_hour: v.five_hour, seven_day: v.seven_day };
+    this.value = { capturedAt: new Date(this.now()).toISOString(), five_hour: v.five_hour, seven_day: v.seven_day, seven_day_fable: v.seven_day_fable ?? null };
     this.failed = false;
     this.lastError = null;
     this.backoffUntil = 0;

@@ -38,7 +38,7 @@ test('창 판정: [1m] 표기·공식 계열 표·200k 초과 관측·그 밖 �
 });
 
 test('modelWindow: 접두 판정·플랫폼 접두·경계', () => {
-  for (const id of ['claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-2', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-4-6', 'claude-sonnet-4-6', 'anthropic.claude-opus-5-5', 'us.anthropic.claude-fable-5-2', 'claude-opus-5-5@20261101', 'Claude-Opus-5-5'])
+  for (const id of ['claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-2', 'claude-opus-5', 'claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-4-6', 'claude-sonnet-4-6', 'anthropic.claude-opus-5-5', 'us.anthropic.claude-fable-5-2', 'claude-opus-5-5@20261101', 'Claude-Opus-5-5'])
     assert.equal(modelWindow(id), CTX_1M, id);
   for (const id of ['claude-haiku-4-5', 'claude-haiku-4-5-20251001', 'claude-sonnet-4-5', 'claude-opus-4-5', 'claude-opus-4-1', 'claude-sonnet-4-20250514', 'claude-3-7-sonnet'])
     assert.equal(modelWindow(id), CTX_DEFAULT, id);
@@ -112,19 +112,19 @@ for (const offline of [false, true]) {
   });
 }
 
-test('데모: 메인마다 다른 시작 수준, 걸음마다 오르고 96% 넘으면 18% 로', () => {
+test('데모: 메인마다 다른 시작 수준, 걸음마다 오르고 autocompact 기준 대비 96% 넘으면 18% 로(§127.2 — 창 대비 ×0.4)', () => {
   const g = new Graph({ rootSessionId: 'd' });
   const ts = new Date().toISOString();
   g.addNode({ id: 's:d', kind: 'main', label: 'm', model: 'claude-opus-5-5' }, ts);
   g.addNode({ id: 'a:x', parentId: 's:d', kind: 'subagent', label: 'a', model: 'claude-sonnet-5-5' }, ts);
   g.addNode({ id: 'b:y', parentId: 's:d', kind: 'bash-bg', label: 'b' }, ts);
   seedDemoCtx(g, 'a1-', ts);
-  assert.equal(g.get('s:d').meta.ctx.pct, 80);
+  assert.equal(g.get('s:d').meta.ctx.pct, 32); // 기준 대비 80% = 창 32%(과열)
   assert.equal(g.get('s:d').meta.ctx.limit, CTX_1M);
   assert.ok(g.get('a:x').meta.ctx.pct > 0);
   assert.equal(g.get('b:y').meta.ctx, undefined);
   for (let i = 0; i < 6; i++) stepDemoCtx(g, 's:d', ts);
-  assert.equal(g.get('s:d').meta.ctx.pct, 98);
+  assert.equal(g.get('s:d').meta.ctx.pct, 39.2); // 기준 대비 98%
   stepDemoCtx(g, 's:d', ts);
-  assert.equal(g.get('s:d').meta.ctx.pct, 18);
+  assert.equal(g.get('s:d').meta.ctx.pct, 7.2); // 기준 대비 18%
 });

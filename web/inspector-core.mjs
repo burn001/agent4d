@@ -299,6 +299,7 @@ export function limitsLine(l) {
   const p = [];
   if (l.five_hour && Number.isFinite(l.five_hour.pct)) p.push(tr('cards.lim.5h', { p: Math.round(l.five_hour.pct) }));
   if (l.seven_day && Number.isFinite(l.seven_day.pct)) p.push(tr('cards.lim.7d', { p: Math.round(l.seven_day.pct) }));
+  if (l.seven_day_fable && Number.isFinite(l.seven_day_fable.pct)) p.push(tr('cards.lim.fable', { p: Math.round(l.seven_day_fable.pct) }));
   return p.length ? `${tr('cards.lim.line', { parts: p.join(' · ') })}${l.stale ? ` (${tr('cards.lim.stale')})` : ''}` : '';
 }
 

@@ -1,13 +1,12 @@
-// 2D(저사양) 2단계 시험: Planet 2D 도형·색·연결 감기, 복셀 2D 평면도(벽 문 틈·시설 자리·문패·캐릭터 반지름),
+// 2D(저사양) 2단계 시험: Planet 2D 도형·색·연결 감기,
 // 순수 모듈로 옮긴 캐릭터 상태 머신(자리 ⇄ 시설 걷기 · 퇴장 때 문으로 걸어 나감)이 3D 배치(computeOffice)와 같이 도는지,
-// 그리고 Planet·복셀 2D 경로가 three.js·3D 모듈을 정적으로 끌어오지 않는지.
+// 그리고 Planet 2D 경로가 three.js·3D 모듈을 정적으로 끌어오지 않는지. (복셀 계열 2D 평면도는 없어짐 — 3D 만)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseColor, mixColor, planetColor, planetShape, PLANET_SHAPE, retractPt } from '../flat/flat-core.mjs';
-import { wallSegments, yawVec, facilityRect, FACILITY_LABEL, roomKindName, charRadius, isMoving, DOOR_W } from '../flat/plan-core.mjs';
 import { computeOffice, CAT_FACILITY } from '../voxel/layout.js';
 import { computeCampus } from '../voxel/campus.mjs';
 import { Character } from '../voxel/character-core.mjs';
@@ -33,8 +32,8 @@ function staticClosure(entry) {
   return { files: [...seen].map((f) => path.relative(WEB, f).replace(/\\/g, '/')), bare };
 }
 
-test('Planet 2D·복셀 2D 는 three.js·3D 모듈을 정적으로 끌어오지 않는다 · 옮긴 순수 모듈을 3D 가 그대로 씀', () => {
-  for (const e of ['flat/planet2d.js', 'flat/voxel2d.js', 'flat/flat-draw.js']) {
+test('Planet 2D·공용 2D 그리기는 three.js·3D 모듈을 정적으로 끌어오지 않는다 · 옮긴 순수 모듈을 3D 가 그대로 씀', () => {
+  for (const e of ['flat/planet2d.js', 'flat/flat-draw.js']) {
     const { bare, files } = staticClosure(e);
     assert.deepEqual(bare, [], `${e}: ${bare.join(', ')}`);
     for (const f of ['scene.js', 'camera.js', 'voxel/office.js', 'voxel/character.js', 'voxel/palette.js', 'voxel/props.js', 'voxel/bubbles.js', 'overview/islands.js', 'holo.js', 'flow.js'])
@@ -85,39 +84,7 @@ test('Planet 2D: 종류별 도형·색(완료 회색·중지 회색)·직선 연
   assert.deepEqual(retractPt(a, b, 0.25), { x: 7.5, y: 15 });
 });
 
-test('복셀 2D 평면도: 벽 선분의 문 틈(앞 출입문·별관 뒷문·회의실 옆문)·시설 사각·문패·반지름', () => {
-  const room = { bounds: { minX: -12, maxX: 12, minZ: -9, maxZ: 9 }, origin: { x: 0, z: 0 }, door: { x: 7.8 }, backDoor: true, leftDoor: null };
-  const segs = wallSegments(room);
-  const h = DOOR_W / 2;
-  // 앞 벽(z=9)은 출입문 자리만 비고, 뒤 벽(z=-9)은 가운데 별관 통로만 비고, 옆 벽은 이어짐
-  const front = segs.filter((s) => s[1] === 9 && s[3] === 9), back = segs.filter((s) => s[1] === -9 && s[3] === -9);
-  assert.deepEqual(front, [[-12, 9, 7.8 - h, 9], [7.8 + h, 9, 12, 9]]);
-  assert.deepEqual(back, [[-12, -9, -h, -9], [h, -9, 12, -9]]);
-  assert.equal(segs.filter((s) => s[0] === s[2]).length, 2);
-  const meet = { bounds: { minX: 0, maxX: 16, minZ: -6, maxZ: 6 }, origin: { x: 8, z: 0 }, door: { x: 13 }, backDoor: false, leftDoor: 3.5 };
-  const left = wallSegments(meet).filter((s) => s[0] === 0 && s[2] === 0);
-  assert.deepEqual(left, [[0, -6, 0, 3.5 - h], [0, 3.5 + h, 0, 6]]);
-  // 시설 사각: 접근점들이 바라보는 쪽으로 앞에, 줄을 따라 길게 — 접근점(사람 서는 곳)을 덮지 않음
-  const lay = computeOffice([{ id: 'm', kind: 'main', order: 0 }], 'm');
-  const r = lay.rooms[0];
-  for (const [cat, spots] of Object.entries(r.stations)) {
-    const rc = facilityRect(spots);
-    assert.ok(rc && rc.w > 0 && rc.d > 0, cat);
-    for (const sp of spots) assert.ok(!(Math.abs(sp.x - rc.x) < rc.w / 2 && Math.abs(sp.z - rc.z) < rc.d / 2), `${cat} 시설이 접근점을 덮음`);
-    assert.ok(FACILITY_LABEL[CAT_FACILITY[cat]], cat);
-  }
-  assert.ok(near(yawVec(0).z, 1) && near(yawVec(Math.PI / 2).x, 1));
-  assert.equal(roomKindName({ type: 'meeting' }, true), '회의실');
-  assert.equal(roomKindName({ type: 'office', external: true }, false), '외부 작업');
-  assert.equal(roomKindName({ type: 'office', recent: true }, true), '지난 사무실');
-  assert.equal(roomKindName({ type: 'office' }, true), '사무실');
-  assert.equal(roomKindName({ type: 'office' }, false), '별관');
-  assert.ok(charRadius(true) > charRadius(false), '팀장(상급자)이 조금 크게');
-  assert.equal(isMoving({ state: 'walk', appearT0: null, vanishT0: null }), true);
-  assert.equal(isMoving({ state: 'seated', appearT0: null, vanishT0: null }), false);
-});
-
-test('복셀 2D 캐릭터: 3D 와 같은 배치·상태 머신 — 메인은 팀장 책상, 도구면 시설로 걸어가고, 끝나면 문으로 걸어 나감', () => {
+test('캐릭터 상태 머신(character-core): 3D 배치 — 메인은 팀장 책상, 도구면 시설로 걸어가고, 끝나면 문으로 걸어 나감', () => {
   const nodes = [
     { id: 'm', kind: 'main', order: 0, status: 'active' },
     { id: 'a', kind: 'subagent', parentId: 'm', order: 1, status: 'active' },
@@ -148,7 +115,6 @@ test('복셀 2D 캐릭터: 3D 와 같은 배치·상태 머신 — 메인은 팀
   ch.addTool('t1', 'skill', 'Skill', ctx.now);
   run(0.3);
   assert.equal(ch.state, 'walk', '시설로 걷는 중(보간)');
-  assert.ok(isMoving(ch));
   run(8);
   const spot = room.stations.skill[0];
   assert.ok(near(ch.pos.x, spot.x, 1e-3) && near(ch.pos.z, spot.z, 1e-3), '도구 상자 앞에 도착');
@@ -164,7 +130,7 @@ test('복셀 2D 캐릭터: 3D 와 같은 배치·상태 머신 — 메인은 팀
   assert.ok(near(ch.pos.x, room.door.out.x, 1e-3) && near(ch.pos.z, room.door.out.z, 1e-3), '문 밖에서 사라짐');
 });
 
-test('복셀 2D 캠퍼스: 같은 사무실 배치(전체 보기) — 동·방·자리를 평면도 재료로 쓸 수 있음', () => {
+test('복셀 캠퍼스(computeCampus): 같은 사무실 배치(전체 보기) — 동·방·자리', () => {
   const nodes = [
     { id: 'm1', kind: 'main', order: 0, status: 'active', projectId: 'p1', lastActivityAt: '2026-10-24T00:00:00Z' },
     { id: 'a1', kind: 'subagent', parentId: 'm1', order: 1, status: 'active', projectId: 'p1' },
@@ -177,5 +143,4 @@ test('복셀 2D 캠퍼스: 같은 사무실 배치(전체 보기) — 동·방·
   assert.equal(lay.seat.get('m1').kind, 'lead');
   assert.equal(lay.seat.get('m2').kind, 'lead');
   assert.equal(lay.projectOf.get('a1'), 'p1');
-  for (const r of lay.rooms) assert.ok(wallSegments(r).length >= 4, r.id);
 });

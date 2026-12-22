@@ -1,6 +1,6 @@
 // 흐름(Flow) 노드 모양 — 순수 부분(three·DOM 없음). 3D(chips.js·main-rigs.js)와 2D(flat/flow2d.js)가 같은 표를 읽는다.
 // 사용자 결정(2026-10-28): 메인 = 반응로 코어·데이터 띠 기둥 두 가지를 노드 id 시드로 결정적 배정, 서브 = '실루엣 문법'(종류마다 몸 모양).
-import { HEAT } from '../heat-core.mjs'; // 컨텍스트 색 경계(ctxTone)
+import { heatStageOfEff, effPctOf } from '../heat-core.mjs'; // 컨텍스트 색 경계(ctxTone)·채움(ctxFrac)
 
 /** FNV-1a 32비트 → 0..2^32-1 (같은 id 는 새로고침·재생·보관함·3D⇄2D 어디서나 같은 값) */
 export function fnv(s) {
@@ -97,13 +97,16 @@ export function silOutline(sil, R) {
 }
 
 // ── 메인 반응로 · 데이터 기둥 공용 값 ──
-/** 컨텍스트 사용률 → 단계(0 하늘 <30 · 1 호박 <70 · 2 빨강 맥동) — 과열 단계(HEAT.WARM_PCT 30 데움·HOT_PCT 70 과열)와 같은 경계(예전 50·75) */
-export const ctxTone = (f) => (f < HEAT.WARM_PCT / 100 ? 0 : f < HEAT.HOT_PCT / 100 ? 1 : 2);
-/** 컨텍스트 비율 0..1 (값이 없으면 null) */
+/** 컨텍스트 채움(ctxFrac, 자동 압축 기준 대비 0..1) → 색 단계(0 하늘 평상 · 1 호박 데움 · 2 빨강 맥동 과열↑) — 과열 단계(0.3·0.7 = 창 대비 12·28%) */
+export const ctxTone = (f) => Math.min(2, heatStageOfEff(f * 100));
+/**
+ * 컨텍스트 채움 0..1 — 자동 압축 기준 대비(2026-12-09 사용자 결정: 게이지 막대와 같은 축, 창의 40% 에서 가득, 그 위는 1). 값이 없으면 null.
+ * 흐름 3D·2D 고리·메인 반응로 기둥·액체가 이 값을 쓴다.
+ */
 export function ctxFrac(node) {
   const c = node && node.meta && node.meta.ctx;
   if (!c || !c.limit) return null;
-  return Math.min(1, Math.max(0, c.used / c.limit));
+  return effPctOf((Number(c.used) / c.limit) * 100) / 100;
 }
 /** 반응로 기둥 여섯 채움(0..1 배열): 한 기둥 ≈ 1/6 */
 export function reactorFills(f, out = new Array(6)) {

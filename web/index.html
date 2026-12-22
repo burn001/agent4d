@@ -40,7 +40,10 @@
     "integrity": {
       "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js": "sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk",
       "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP",
-      "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js": "sha384-9CXQqRjuKfYvfHem9p/LPU6b7PaeeiDuC/gp1qRz3bEV9txWG5wi9XhrkE/0/Dn9"
+      "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js": "sha384-9CXQqRjuKfYvfHem9p/LPU6b7PaeeiDuC/gp1qRz3bEV9txWG5wi9XhrkE/0/Dn9",
+      "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js": "sha384-Lq1Wl94so5JCKGDvezrdVMJhdeKQkwb8iwRo59QrPPd61CnrCJZLxYmFlQ8ZuOKR",
+      "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv",
+      "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/SkeletonUtils.js": "sha384-3fZU4PNurVxnDiEqbpF53fm3l2EaBsiFMngKeMCCNEfE3MrfKgcpCyvRE6O61TGr"
     }
   }
   </script>
@@ -54,15 +57,17 @@
       try { d = norm(new URLSearchParams(location.search).get('dim')); } catch (e) {}
       if (!d) { try { d = norm(localStorage.getItem('ccviz.dim')); } catch (e) {} }
       d = d || '3d';
-      document.documentElement.setAttribute('data-dim', d);
       var cdn = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
       // 2D 표현 미리 받기: URL ?view= 우선, 없으면 저장값 'ccviz.view2'(app.js 와 같은 이름, 옛 별칭 shapes 는 planet)
       var v2d = null;
       try { v2d = new URLSearchParams(location.search).get('view'); } catch (e) {}
       if (!v2d) { try { v2d = localStorage.getItem('ccviz.view2'); } catch (e) {} }
       v2d = String(v2d || '').toLowerCase(); if (v2d === 'shapes' || v2d === 'shape') v2d = 'planet';
+      // 복셀 계열(복셀 오피스·연구소·폴리 스튜디오)은 2D 판이 없어 3D 로(app.js dimFor 와 같은 규칙)
+      if (d === '2d' && /^(voxel|lab|laboratory|voxel-lab|voxellab|studio|polystudio|poly-studio|animals)$/.test(v2d)) d = '3d';
+      document.documentElement.setAttribute('data-dim', d);
       var pre = d === '2d'
-        ? [[v2d === 'planet' ? 'flat/planet2d.js' : v2d === 'voxel' || v2d === 'lab' ? 'flat/voxel2d.js' : 'flat/flow2d.js'], ['flat/flat-view.js'], ['flat/flat-core.mjs'], ['flat/flat-draw.js'], ['flat/camera2d.js'], ['html-util.mjs'], ['overview/island-label.mjs']]
+        ? [[v2d === 'planet' ? 'flat/planet2d.js' : 'flat/flow2d.js'], ['flat/flat-view.js'], ['flat/flat-core.mjs'], ['flat/flat-draw.js'], ['flat/camera2d.js'], ['html-util.mjs'], ['overview/island-label.mjs']]
         : [[cdn + 'build/three.module.js', 'sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk'],
            [cdn + 'examples/jsm/controls/OrbitControls.js', 'sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP'],
            [cdn + 'examples/jsm/renderers/CSS2DRenderer.js', 'sha384-9CXQqRjuKfYvfHem9p/LPU6b7PaeeiDuC/gp1qRz3bEV9txWG5wi9XhrkE/0/Dn9'],

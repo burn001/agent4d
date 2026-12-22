@@ -137,15 +137,6 @@ export function jacketOn(D, role) {
   return role === 'lead' || role === 'annex' || role === 'guest';
 }
 
-/** 2D 위에서 본 어깨 원 색: 실험복 > 재킷 > 조끼 > 윗옷 */
-export function body2D(D, role) {
-  if (!D) return null;
-  if (D.coat) return D.coatC;
-  if (jacketOn(D, role)) return D.topC;
-  if (D.waist) return D.waist;
-  return D.topC;
-}
-
 /**
  * 책상 소품(자리 분위기). 지역 좌표: u = 직원 기준 왼쪽(+)·오른쪽(−), v = 앞(모니터 쪽 +), y = 상판 위 높이(가운데).
  * 오른쪽 무리 = 스탠드(뒤)·머그(앞), 왼쪽 무리 = 서류 더미(앞·뒤). 가운데(손·홀로그램 모니터)와 뒤 가운데(발광대)는 비운다.

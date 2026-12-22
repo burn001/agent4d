@@ -8,9 +8,9 @@
 // 일반 기자재·팀장·직원 카드 자리는 그대로인지도 본다(lab-marks (b)(c) 와 같은 기대값).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LAB, DEG, worldToBridge } from '../lab/lab-const.mjs';
-import { computeLab } from '../lab/lab-layout-core.mjs';
-import { bridgeRects, quadXZ } from '../lab/lab2d-core.mjs';
+import { readFileSync } from 'node:fs';
+import { LAB, DEG, worldToBridge, bridgeToWorld } from '../lab/lab-const.mjs';
+import { computeLab, seqCardSpot } from '../lab/lab-layout-core.mjs';
 import { JOBCARD, jobFlatPos, jobAnchor } from '../voxel/vx-job-core.mjs';
 import { BATCH } from '../batch-core.mjs';
 
@@ -19,6 +19,33 @@ const CHIP_R = 0.12, BOARD_D = 0.12, BOARD_PAD = 0.1, WALL_PAD = 0.3;
 // 시퀀서 몸체 상자: nav-core BATCH.DEVICE_K 상자(복합기 1.66K × 1.24K)·연구소 시퀀서 원경 실루엣(1.76 × 1.24)·길찾기 정사각(1.6) 가운데 큰 값
 const K = BATCH.DEVICE_K;
 const SEQ_W = Math.max(1.66 * K, 1.76, 1.6), SEQ_D = Math.max(1.24 * K, 1.24, 1.6);
+
+// ── 기하 도우미(옛 lab/lab2d-core.mjs 의 quadXZ·bridgeRects 를 옮김 — 2D 연구소 삭제 뒤 이 판정에만 쓰임) ──
+/** 방위 θ 자리 직사각형(세계 꼭짓점 8 수 [x0,z0,…]). 접선 단위 e = (cosθ, −sinθ), 반지름 단위 r = (sinθ, cosθ) — 3D BoxBatch ry=θ 와 같은 축 */
+function quadXZ(x, z, w, d, thetaDeg, out = new Array(8)) {
+  const a = thetaDeg * DEG, s = Math.sin(a), c = Math.cos(a);
+  const ex = c * w / 2, ez = -s * w / 2, rx = s * d / 2, rz = c * d / 2;
+  out[0] = x - ex - rx; out[1] = z - ez - rz;
+  out[2] = x + ex - rx; out[3] = z + ez - rz;
+  out[4] = x + ex + rx; out[5] = z + ez + rz;
+  out[6] = x - ex + rx; out[7] = z - ez + rz;
+  return out;
+}
+/** 브리지 덱·경사로·콘솔(평면 직사각형). bridge = bridgeFrame(…) (room.lab.bridge) */
+function bridgeRects(bridge) {
+  if (!bridge) return [];
+  const B = LAB.BRIDGE, th = bridge.theta, out = [];
+  const at = (u, v) => ({ x: bridge.c.x + bridge.eu.x * u + bridge.ev.x * v, z: bridge.c.z + bridge.eu.z * u + bridge.ev.z * v });
+  const c = at(0, 0);
+  out.push({ kind: 'deck', x: c.x, z: c.z, w: B.W, d: B.D, theta: th });
+  for (const s of [-1, 1]) {
+    const p = at(-B.D / 2 + B.RAMP_W / 2, s * (B.W / 2 + B.RAMP_L / 2));
+    out.push({ kind: 'ramp', side: s, x: p.x, z: p.z, w: B.RAMP_L, d: B.RAMP_W, theta: th });
+  }
+  const k = at(B.CONSOLE_U, 0);
+  out.push({ kind: 'console', x: k.x, z: k.z, w: B.CONSOLE_W, d: B.CONSOLE_D, theta: th });
+  return out;
+}
 
 // ── SAT 도우미 ──
 const quad = (x, z, w, d, thetaDeg) => { const q = quadXZ(x, z, w, d, thetaDeg); return [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]]; };
@@ -171,4 +198,26 @@ test('일반 기자재·팀장·직원 카드는 그대로(lab-marks (b)(c) 기�
   for (const [, p] of L.machine) if (p.type === 'job' && p.owner === 'bg1') {
     assert.ok(Math.abs(p.x - a.x) < 1e-9 && Math.abs(p.z - a.z) < 1e-9 && p.face === a.face && p.d2 === a.d2 && p.pole === a.pole);
   }
+});
+
+test('seqCardSpot(§131 리뷰 (3), lab-review-tail 에서 옮김): 마지막 수단(iv)도 검사 — 다 막히면 null(그대로) · 반환한 판 자리는 외벽 안', () => {
+  const ns = [{ id: 'main', kind: 'main', status: 'active', order: 0 },
+    { id: 'L', kind: 'bash-bg', parentId: 'main', status: 'active', order: 1, meta: { launcher: { script: 'r.sh' } } }];
+  const lay = computeLab(ns, 'main', null, {});
+  const m = lay.machine.get('L'), room = lay.rooms.find((r) => r.id === m.roomId), lab = room.lab, f = lab.bridge;
+  assert.equal(m.type, 'batch'); assert.ok(m.rigKind);
+  // 외벽이 아주 작으면 (i)～(iv) 모두 외벽 밖 → 예전에는 검사 없이 (iv) 자리를 돌려줬다 → 이제 null
+  assert.equal(seqCardSpot(m, f, [], 0.5, lab.cx, lab.cz), null);
+  // 보통 외벽: 결과가 있으면 판 자리(있을 때)가 외벽 − 0.35 안 · 결정적
+  const rW = lab.R.rWall, q = seqCardSpot(m, f, [], rW, lab.cx, lab.cz);
+  assert.deepEqual(q, seqCardSpot(m, f, [], rW, lab.cx, lab.cz));
+  if (q && q.x != null) assert.ok(Math.hypot(q.x - lab.cx, q.z - lab.cz) < rW - 0.35);
+  // 원문: (iv) 가 후보 목록 안(ok 검사) · 다 막히면 null
+  const s = readFileSync(new URL('../lab/lab-layout-core.mjs', import.meta.url), 'utf8');
+  assert.match(s, /\[ur, v0, ur - \(rampBack \+ cr\) - last\], {11}\/\/ \(iv\)/);
+  assert.match(s, /if \(pick == null\) return null;/);
+  assert.doesNotMatch(s, /pick != null \? cands\[pick\] :/);
+  // 몸체 축 확인용(자기 몸체 상자 안 점은 bridge 좌표 변환이 왕복)
+  const o = worldToBridge(f, m.x, m.z, {}), w = bridgeToWorld(f, o.u, o.v, {});
+  assert.ok(Math.abs(w.x - m.x) < 1e-9 && Math.abs(w.z - m.z) < 1e-9);
 });

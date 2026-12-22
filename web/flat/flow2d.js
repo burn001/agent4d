@@ -28,7 +28,7 @@ const TOP_ACTIVE = 6;
 // 2D 다이얼 눈금: 외곽 바깥 12시 쪽 −60°..+60° 네 칸(화면 y 아래). 컨텍스트 고리(1.3R)·스피너(1.12R) 바깥
 const EFF2D = { R0: 1.44, LEN: 0.14, MIN_LEN: 3, GLINT_WIN: 0.15 };
 const EFF_ANG = [-60, -20, 20, 60].map((d) => (d * Math.PI) / 180); // 네 칸(40° 간격, 3D 셰이더 effTicks 와 같은 자리)
-const CTX_TONE = ['thinking', 'tool', 'error']; // ctxTone 0·1·2 → 팔레트 키(경계 30·70%)
+const CTX_TONE = ['thinking', 'tool', 'error']; // ctxTone 0·1·2 → 팔레트 키(과열 단계 경계, 기준 대비 30·70% = 창 대비 12·28%)
 /** 부드러운 연기 덩이 그림(테마별 한 장, 회색) — 프레임마다 그라디언트를 만들지 않게 */
 const _blob = new Map();
 function smokeBlob(light) {
@@ -229,7 +229,6 @@ export class Flow2DView extends FlatView {
     drawCards(this, ctx, now, s, this._cardAnchorFn || (this._cardAnchorFn = (v) => (v.procRig && v._sp ? { x: v._sp.x, y: v._sp.y, R: v._R * 1.5 } : null))); // 넓은 장치 상자는 카드를 그만큼 더 띄움
     this.bubbles.place(now);
     procTip(this); // 장치 마우스 올림 작은 카드
-    if (t && this.pendingMode) { /* 배지는 DOM */ }
   }
 
   _drawBeams(ctx, now, s) {
@@ -398,7 +397,7 @@ export class Flow2DView extends FlatView {
     // 컨텍스트 사용률 고리
     const c = v.node.meta && v.node.meta.ctx;
     if (c && c.limit && R > 5) {
-      const f = Math.min(1, Math.max(0, c.used / c.limit));
+      const f = ctxFrac(v.node); // 자동 압축 기준 대비 0..1(3D 고리·게이지 막대와 같은 축)
       if (f > 0.005) {
         ctx.strokeStyle = P[CTX_TONE[ctxTone(f)]]; ctx.lineWidth = Math.max(1.2, R * 0.07);
         ctx.globalAlpha = alpha * 0.85;

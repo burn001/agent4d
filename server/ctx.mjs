@@ -1,5 +1,6 @@
 // 컨텍스트 사용률. transcript 의 assistant 메시지 usage 로 세션(노드)별 컨텍스트 크기를 잰다.
 // 순수 함수만 — session.mjs·demo.mjs·시험이 같이 쓴다.
+import { AUTOCOMPACT_PCT } from '../web/heat-core.mjs'; // --demo 수준의 기준(창의 40%)
 
 export const CTX_DEFAULT = 200_000;
 export const CTX_1M = 1_000_000;
@@ -104,6 +105,8 @@ export class CtxTracker {
 }
 
 // ───────────── --demo 합성 값 ─────────────
+// 2026-12-09: 아래 수준은 autocompact 기준(창의 AUTOCOMPACT_PCT 40%) 대비 비율 — 창 대비로는 × 0.4(60·80·95 → 24·32·38%)
+const DEMO_FULL = AUTOCOMPACT_PCT / 100;
 const DEMO_KINDS = new Set(['main', 'claude-p', 'subagent', 'workflow-agent']);
 const DEMO_MAIN_BASE = { '': 0.22, 'a1-': 0.8, 'a2-': 0.47, 'b1-': 0.63, 'c1-': 0.12 };
 // 과열 미리 보기: 메인 아닌 에이전트는 그래프 순서대로 네 갈래 — 4～44%·60(데움)·80(과열)·95(위험)% 에서 시작
@@ -122,19 +125,20 @@ export function seedDemoCtx(g, px = '', ts) {
     const limit = contextWindow(model).limit;
     const hot = isMain ? null : DEMO_SUB_HOT[sub++ % DEMO_SUB_HOT.length];
     const frac = isMain ? (DEMO_MAIN_BASE[px] ?? 0.3) : hot ?? 0.04 + hash01(n.id) * 0.4;
-    const used = Math.round(limit * frac);
+    const used = Math.round(limit * DEMO_FULL * frac);
     // 기준선: 데모는 대화가 이미 진행된 세션처럼 시작값의 60% 를 첫 응답으로 둔다(섬마다 늘어난 양이 다르게)
     g.updateNode(n.id, { meta: { ctx: { ...ctxValue(used, model), base: Math.round(used * 0.6) } } }, ts);
   }
 }
 
-/** 데모 한 걸음: 고른 노드 사용량을 올리고, 96% 를 넘으면 compact 처럼 18% 로 떨어뜨린다 */
+/** 데모 한 걸음: 고른 노드 사용량을 올리고, autocompact 기준 대비 96%(창 38.4%)를 넘으면 compact 처럼 18%(창 7.2%)로 떨어뜨린다 */
 export function stepDemoCtx(g, nodeId, ts) {
   const n = g.get(nodeId);
   const c = n && n.meta && n.meta.ctx;
   if (!c || !c.limit) return;
-  const inc = c.limit * (n.kind === 'main' ? 0.03 : 0.02);
-  const used = c.pct >= 96 ? Math.round(c.limit * 0.18) : Math.round(c.used + inc);
+  const full = c.limit * DEMO_FULL;
+  const inc = full * (n.kind === 'main' ? 0.03 : 0.02);
+  const used = c.used >= full * 0.96 ? Math.round(full * 0.18) : Math.round(c.used + inc);
   const base = c.base != null ? Math.min(c.base, used) : undefined;
   const model = demoModel(n);
   g.updateNode(nodeId, { meta: { ctx: base != null ? { ...ctxValue(used, model), base } : ctxValue(used, model) } }, ts);

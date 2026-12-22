@@ -125,10 +125,10 @@ export class Character {
       }
       // '완료 표시' 끔: 퇴장 대상이 아직 아니면(문제 있는 끝의 문턱 전·일하는 하위) 자리에 남는다 — 판정은 뷰가 exitEligible 로(ctx.held)
       const held = !this.forceLeave && ctx.held && ctx.held.has(this.id);
-      if (now >= this.leaveAfter && !held) this._startLeave(ctx);
+      if (now >= this.leaveAfter && !held && !this._reportStep(ctx)) this._startLeave(ctx);
     } else if (!ended && (this.state === 'leave' || this.endAt != null)) {
       // 재개: 퇴장 취소
-      this.endAt = null;
+      this.endAt = null; this.report = null; this._reported = false; // 보고 가던 길이면 취소(다음 판단에서 새 목표)
       if (this.state === 'leave') { this.state = 'walk'; this.target = null; this.vanishT0 = null; }
     }
     // 3) 목표
@@ -188,6 +188,14 @@ export class Character {
       return;
     }
     if (this.visit) this.visit = null;
+    // 표현이 주는 외출(폴리 스튜디오: 팀장 지시 걸음·대기 습관). 갈고리가 없으면(복셀 오피스·연구소·2D) 그대로
+    const out = ctx.outing ? ctx.outing(this, now) : null;
+    if (out) {
+      ctx.releaseStation(this);
+      if (!(this.target && this.target.key === out.key)) this._goTo({ key: out.key, type: 'out', spot: out.spot, cat: null, toolId: null, gesture: out.gesture || null }, ctx);
+      else this.target.gesture = out.gesture || null;
+      return;
+    }
     // 전경 셸이 오래 도는 중(meta.run fg, 정체 아님)이면 도구 이벤트를 놓쳤어도(스냅샷·재생 중간) 셸 작업으로 본다 — 커피·대기 대신 작업
     const tool = this.currentTool(now) || this._runTool(ctx);
     if (tool || this.lastBusy == null) this.lastBusy = now;
@@ -231,8 +239,9 @@ export class Character {
       }
     }
     let want;
+    if (!tool && ctx.stayAt && this.target && this.target.type === 'station' && ctx.stayAt(this, now)) return; // 도구 사이 잠깐은 시설에
     if (!tool) want = { key: 'desk', type: 'desk', spot: this.seat, cat: null, toolId: null };
-    else if (STAND_CATS.has(tool.cat)) want = { key: 'desk', type: 'desk', spot: this.seat, cat: tool.cat, toolId: tool.id };
+    else if (STAND_CATS.has(tool.cat) && !(ctx.walkCat && ctx.walkCat(this, tool, now))) want = { key: 'desk', type: 'desk', spot: this.seat, cat: tool.cat, toolId: tool.id };
     else {
       const spot = ctx.stationSpot(this, tool.cat);
       if (spot) want = { key: 'st:' + tool.cat + ':' + spot.x.toFixed(2) + ',' + spot.z.toFixed(2), type: 'station', spot, cat: tool.cat, toolId: tool.id };
@@ -312,6 +321,29 @@ export class Character {
     this.state = this.target && this.target.cat ? 'work' : 'seated';
     this.workCat = this.target ? this.target.cat : null;
     this.inPlace = !!(this.target && (this.target.inPlace || this.target.cat === 'other'));
+  }
+
+  /**
+   * 끝난 뒤 퇴장 전 보고(표현 갈고리 ctx.reportSpot — 폴리 스튜디오): 팀장 곁으로 가서 dur 초 서류를 건넨 뒤 퇴장.
+   * 아직 보고 중이면 true(퇴장 미룸). 갈고리가 없거나 보고할 데가 없으면 false(바로 퇴장)
+   */
+  _reportStep(ctx) {
+    if (this._reported || !ctx.reportSpot) return false;
+    const now = ctx.now;
+    if (!this.report) {
+      const r = ctx.reportSpot(this);
+      if (!r) { this._reported = true; return false; }
+      this.report = { spot: r.spot, dur: r.dur, lead: r.lead, slot: r.slot, until: null, giveUp: now + r.maxWalk };
+      ctx.releaseStation(this);
+      this._goTo({ key: 'report', type: 'report', spot: r.spot, cat: null, toolId: null }, ctx);
+    }
+    const R = this.report, there = (this.state === 'seated' || this.state === 'work') && this.target && this.target.type === 'report';
+    if (there && R.until == null) { R.until = now + R.dur; ctx.onReport && ctx.onReport(this, R); }
+    if ((R.until != null && now >= R.until) || (R.until == null && now > R.giveUp) || (ctx.reportOk && !ctx.reportOk(this, R))) {
+      this._reported = true; this.report = null;
+      return false;
+    }
+    return true;
   }
 
   _startLeave(ctx) {

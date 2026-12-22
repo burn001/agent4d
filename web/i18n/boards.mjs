@@ -1,5 +1,5 @@
 // 다국어 사전 — 영역 'boards'. 키는 'boards.' 으로 시작, en·ko 키 집합이 같아야 한다(web/test/i18n.test.mjs).
-// 작업 대상 층(종류·동사·경보·중요도 라벨, 범례, ⚙ 줄, 상세 팝업 모델) · 계획 보드 · 평면도 시설·방 이름(flat/plan-core).
+// 작업 대상 층(종류·동사·경보·중요도 라벨, 범례, ⚙ 줄, 상세 팝업 모델) · 계획 보드.
 const pl = (n, one, many) => (Number(n) === 1 ? `1 ${one}` : `${n} ${many}`);
 export default {
   en: {
@@ -140,22 +140,6 @@ export default {
     'boards.plan.pillIdle': 'No cycle running',
     'boards.plan.axisNo': 'Axis no. {n} (fixed ID — not the queue position; rows are in run order)',
     'boards.plan.axisNoNone': 'No axis number (rows are in run order)',
-    // 평면도 시설·방 이름(flat/plan-core)
-    'boards.facility.shelf': 'Bookshelf',
-    'boards.facility.files': 'Files',
-    'boards.facility.board': 'Bulletin board',
-    'boards.facility.toolbox': 'Toolbox',
-    'boards.facility.antenna': 'Antenna',
-    'boards.facility.terminal': 'Terminal',
-    'boards.facility.kiosk': 'External terminal',
-    'boards.facility.screens': 'Monitor wall',
-    'boards.facility.portal': 'Portal',
-    'boards.facility.bell': 'Alert bell',
-    'boards.room.meeting': 'Meeting room',
-    'boards.room.external': 'External work',
-    'boards.room.recent': 'Past office',
-    'boards.room.office': 'Office',
-    'boards.room.annex': 'Annex',
   },
   ko: {
     'boards.ago.now': '방금',
@@ -288,20 +272,5 @@ export default {
     'boards.plan.pillIdle': '쉬는 중(진행 중 회차 없음)',
     'boards.plan.axisNo': '축 고유 번호 {n}번 (큐 위치가 아님 · 줄 순서 = 실행 순서)',
     'boards.plan.axisNoNone': '축 번호 없음 (줄 순서 = 실행 순서)',
-    'boards.facility.shelf': '책장',
-    'boards.facility.files': '서류함',
-    'boards.facility.board': '게시판',
-    'boards.facility.toolbox': '도구함',
-    'boards.facility.antenna': '안테나',
-    'boards.facility.terminal': '터미널',
-    'boards.facility.kiosk': '외부 단말',
-    'boards.facility.screens': '모니터 벽',
-    'boards.facility.portal': '포털',
-    'boards.facility.bell': '알림 벨',
-    'boards.room.meeting': '회의실',
-    'boards.room.external': '외부 작업',
-    'boards.room.recent': '지난 사무실',
-    'boards.room.office': '사무실',
-    'boards.room.annex': '별관',
   },
 };

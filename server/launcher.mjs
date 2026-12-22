@@ -217,6 +217,44 @@ export function bootTimeMs() {
 }
 
 const SHELL = new Set(['Bash', 'PowerShell']);
+const SCAN_CHUNK = 16 << 20;
+const SHELL_MARKS = [Buffer.from('"name":"Bash"'), Buffer.from('"name":"PowerShell"')];
+
+/**
+ * 셸 도구를 부른 줄만 꺼낸다 — 1 GB 넘는 transcript 를 통째로 문자열로 바꿔 줄로 쪼개던 것(첫 화면 ≈ 24초)을
+ * 버퍼에서 '"name":"Bash"'·'"name":"PowerShell"' 을 찾아 그 줄만 문자열로. 끝의 미완성 줄은 c.rest(문자열)로 넘긴다
+ */
+export function shellLines(c, buf, n) {
+  const out = [];
+  let start = 0;
+  if (c.rest) {
+    const nl = buf.indexOf(10, 0);
+    if (nl < 0 || nl >= n) { c.rest += buf.toString('utf8', 0, n); return out; }
+    const line = c.rest + buf.toString('utf8', 0, nl);
+    if (line.includes('"name":"Bash"') || line.includes('"name":"PowerShell"')) out.push(line);
+    start = nl + 1;
+  }
+  const last = buf.lastIndexOf(10, n - 1);
+  const end = last >= start ? last : start - 1; // [start, end) 는 완결된 줄들
+  c.rest = buf.toString('utf8', Math.max(start, end + 1), n);
+  if (end < start) return out;
+  let pos = start, prevLine = -1;
+  const next = SHELL_MARKS.map(() => -2); // 표지별 다음 위치(-2 = 아직 안 찾음, -1 = 더 없음) — 없는 표지를 매번 끝까지 찾지 않게
+  while (pos < end) {
+    let hit = -1;
+    for (let k = 0; k < SHELL_MARKS.length; k++) {
+      if (next[k] === -2 || (next[k] >= 0 && next[k] < pos)) { const i = buf.indexOf(SHELL_MARKS[k], pos); next[k] = i >= 0 && i < end ? i : -1; }
+      if (next[k] >= 0 && (hit < 0 || next[k] < hit)) hit = next[k];
+    }
+    if (hit < 0) break;
+    const ls = Math.max(start, buf.lastIndexOf(10, hit) + 1);
+    let le = buf.indexOf(10, hit); if (le < 0 || le > end) le = end;
+    if (ls !== prevLine) out.push(buf.toString('utf8', ls, le));
+    prevLine = ls;
+    pos = le + 1;
+  }
+  return out;
+}
 
 /**
  * 프로젝트 폴더별 기동 명령 색인(전 세션·서브에이전트 transcript, 읽기 전용·증분). 라이브 런타임·재생·전체 보기가
@@ -243,13 +281,15 @@ export class LauncherIndex {
     let fd;
     try {
       fd = fs.openSync(file, 'r');
-      const len = st.size - c.offset;
-      const buf = Buffer.allocUnsafe(len);
-      const n = fs.readSync(fd, buf, 0, len, c.offset);
-      c.offset += n;
-      const text = c.rest + buf.toString('utf8', 0, n);
-      const lines = text.split('\n');
-      c.rest = lines.pop();
+      // 16 MB 씩(1 GB 넘는 transcript 를 한 번에 메모리에 올리지 않게)
+      const buf = Buffer.allocUnsafe(Math.min(SCAN_CHUNK, st.size - c.offset));
+      const lines = [];
+      while (c.offset < st.size) {
+        const n = fs.readSync(fd, buf, 0, Math.min(buf.length, st.size - c.offset), c.offset);
+        if (n <= 0) break;
+        c.offset += n;
+        for (const l of shellLines(c, buf, n)) lines.push(l);
+      }
       for (const line of lines) {
         if (!line || line.startsWith('{"type":"api-request') || !line.includes('"tool_use"') || !PREFILTER_RE.test(line)) continue;
         let r; try { r = JSON.parse(line); } catch { continue; }

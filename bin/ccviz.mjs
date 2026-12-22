@@ -725,7 +725,7 @@ async function limitsLine(cfg, port) {
     const L = r.json;
     if (L && L.disabled) return t("lim.disabled");
     if (L && (L.five_hour || L.seven_day)) {
-      const parts = [fmtWin("5h", L.five_hour?.pct, Date.parse(L.five_hour?.resetsAt)), fmtWin("7d", L.seven_day?.pct, Date.parse(L.seven_day?.resetsAt))].filter(Boolean);
+      const parts = [fmtWin("5h", L.five_hour?.pct, Date.parse(L.five_hour?.resetsAt)), fmtWin("7d", L.seven_day?.pct, Date.parse(L.seven_day?.resetsAt)), fmtWin("Fable 7d", L.seven_day_fable?.pct, Date.parse(L.seven_day_fable?.resetsAt))].filter(Boolean);
       return t("lim.line", {
         parts: parts.join(" · "),
         src: t(L.source === "oauth" ? "lim.srcOauth" : "lim.srcStatusline"),
@@ -741,7 +741,7 @@ async function limitsLine(cfg, port) {
   if (uc && uc.v === 1 && uc.value && (uc.value.five_hour || uc.value.seven_day)) {
     const v = uc.value;
     const sec = Math.max(0, Math.round((Date.now() - Date.parse(v.capturedAt)) / 1000));
-    const parts = [fmtWin("5h", v.five_hour?.pct, Date.parse(v.five_hour?.resetsAt)), fmtWin("7d", v.seven_day?.pct, Date.parse(v.seven_day?.resetsAt))].filter(Boolean);
+    const parts = [fmtWin("5h", v.five_hour?.pct, Date.parse(v.five_hour?.resetsAt)), fmtWin("7d", v.seven_day?.pct, Date.parse(v.seven_day?.resetsAt)), fmtWin("Fable 7d", v.seven_day_fable?.pct, Date.parse(v.seven_day_fable?.resetsAt))].filter(Boolean);
     return t("lim.cacheLine", { parts: parts.join(" · "), age: ageText(sec) });
   }
   const info = statuslineInfo({ home: HOME_DIR, claudeDir: CLAUDE_DIR });

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Poly Studio 캐릭터 시안</title>
+  <meta name="description" content="Poly Studio 캐릭터 리그·모션·스킨 시안 페이지(가짜 데이터)">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search).get('theme');
+      var pref = q || 'auto';
+      if (!q) { try { pref = localStorage.getItem('ccviz.theme') || 'auto'; } catch (e) {} }
+      var dark = pref === 'dark' || (pref !== 'light' && !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches));
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    })();
+  </script>
+  <!-- index.html 과 같은 CSP·importmap(three@0.170.0 + SRI) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    },
+    "integrity": {
+      "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js": "sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk",
+      "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP"
+    }
+  }
+  </script>
+  <style>
+    :root { --bg: #0f1420; --fg: #dfe6f2; --muted: #8b97ab; --panel: rgba(18, 24, 36, 0.86); --line: rgba(255,255,255,0.1); --accent: #f0a050; }
+    html[data-theme=light] { --bg: #eef1f5; --fg: #1d2533; --muted: #5d6a7e; --panel: rgba(255,255,255,0.9); --line: rgba(0,0,0,0.1); --accent: #c9711f; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+    #ui { position: fixed; top: 12px; left: 12px; width: 268px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+    #ui h1 { font-size: 14px; margin: 0 0 8px; letter-spacing: 0.01em; }
+    #ui label { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; margin: 6px 0; color: var(--muted); }
+    #ui label.chk { grid-template-columns: auto 1fr; }
+    #ui select, #ui input[type=range] { width: 100%; }
+    #ui select { background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; }
+    #ui select option { color: #111; }
+    #ui .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    #ui button { background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+    #ui button:hover { border-color: var(--accent); }
+    #stats { position: fixed; left: 12px; bottom: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: 12px ui-monospace, Consolas, monospace; color: var(--muted); }
+    .lbl { position: fixed; transform: translate(-50%, 0); font-size: 12px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; pointer-events: none; white-space: nowrap; }
+    #help { margin-top: 8px; color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="ui">
+    <h1>Poly Studio · 캐릭터 시안</h1>
+    <label>장면 <select id="scene">
+      <option value="critters">동물 마을</option>
+      <option value="styles">화풍 비교</option>
+      <option value="office">사무실 장면</option>
+      <option value="gallery">변형 갤러리</option>
+      <option value="walk">걷기·뛰기</option>
+      <option value="gait">걸음 필름(옆에서)</option>
+      <option value="rig">기본형 리그</option>
+      <option value="crowd">300명 부하</option>
+    </select></label>
+    <label>몸짓 <select id="gesture"><option value="auto">자동 순환</option></select></label>
+    <label>속도 <input id="speed" type="range" min="0.5" max="3.4" step="0.1" value="1.4"></label>
+    <label>기분 <input id="mood" type="range" min="-1" max="1" step="0.05" value="0.2"></label>
+    <label>에너지 <input id="energy" type="range" min="0" max="1" step="0.05" value="0.9"></label>
+    <label>화풍 <select id="style"></select></label>
+    <label>등신 <select id="heads"><option value="style" selected>화풍대로</option><option value="3">3.0</option><option value="4">4.0</option><option value="5">5.0</option><option value="6">6.0</option></select></label>
+    <label>세부(LOD) <select id="lod"><option value="auto">거리 따라</option><option value="near">가까이</option><option value="mid">중간</option><option value="far">멀리</option></select></label>
+    <label class="chk"><input id="bones" type="checkbox"> 뼈대 겹쳐 보기</label>
+    <label class="chk"><input id="shadows" type="checkbox" checked> 실제 그림자</label>
+    <div class="row"><button id="theme">테마 바꾸기</button><button id="reseed">다른 사람들</button><button id="pause">일시정지</button></div>
+    <div id="help">끌기 = 돌리기 · 휠 = 확대 · 오른쪽 끌기 = 옮기기</div>
+  </div>
+  <div id="stats"></div>
+  <script type="module" src="./dev.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// 도구 로봇 팀 보완 — 드론 순항 고도 · 바퀴 로봇 비켜 가기·기다리기 · 회의실 단말 함 · 2D 로봇(같은 장부)
+// 도구 로봇 팀 보완 — 드론 순항 고도 · 바퀴 로봇 비켜 가기·기다리기 · 회의실 단말 함
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BotBook, BOT, flightPts, avoidPlan, makeSeg, segAt } from '../voxel/vx-bot-core.mjs';
@@ -6,7 +6,6 @@ import { botRack, makeBotEnv, deskOf } from '../voxel/vx-bot-place.mjs';
 import { MEET_FX } from '../voxel/office-core.mjs';
 import { roomObstacles, navSolid } from '../voxel/nav-core.mjs';
 import { computeOffice } from '../voxel/layout.js';
-import { Vx2DBots } from '../flat/vx2d-bots.js';
 
 function run(book, e, t0, sec, k = 1, dt = 1 / 60, each = null) {
   let t = t0;
@@ -138,31 +137,6 @@ test('회의실: 단말 함(뒤 벽) 장애물 · 바퀴 로봇 목표는 단말
   run(book, env, 0, 5);
   assert.equal(b.state, 'work');
   assert.ok(Math.hypot(b.p.x - r.ax, b.p.z - r.az) < 1e-6);
-});
-
-test('2D: 같은 장부로 로봇을 그림(드론·바퀴·팔 + 랙 점등) — 위에서 본 도형', () => {
-  const lay = office(), view = fakeView(lay);
-  const calls = { n: 0 };
-  const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^[a-z]/.test(k) ? (...a) => { calls.n++; } : undefined), set: (o, k, v) => { o[k] = v; return true; } });
-  Object.assign(view, {
-    vis: new Map([...view.chars.keys()].map((id) => [id, { id, hidden: false, scopeK: 1, projA: 1 }])),
-    tokens: { isLight: false, error: '#f00', ok: '#0f0', skill: '#ff0', stopped: '#888' },
-    pal: { drone: '#ccc', rotor: '#888', metal: '#999', metalDark: '#333', forklift: '#e8a33a', hazard: '#e3b341', paper: '#fff', ledIdle: '#155', ledOff: '#111', deskTop: '#444', shoe: '#222' },
-    reduced: false, _X: (x) => x * 10, _Y: (z) => z * 10,
-  });
-  const bots = new Vx2DBots(view);
-  const ids = [...view.chars.keys()].filter((k) => view.chars.get(k).room.type === 'office' && deskOf(view.chars.get(k)));
-  const cats = ['read', 'shell', 'web', 'write'];
-  ids.slice(0, 4).forEach((id, i) => { view._now = 0; bots.start(id, { toolUseId: 'x' + i, cat: cats[i] }, false); });
-  assert.equal(bots.book.size, 4);
-  let t = 0;
-  for (; t < 4; t += 1 / 30) { view._now = t; bots.step(t, 1 / 30); }
-  assert.equal(bots.animating(), 2);
-  bots.draw(ctx, t, 20);
-  assert.equal(bots.drawn, 4); assert.ok(calls.n > 40, '도형 그리기');
-  const rover = bots.book.bots.get(ids[1] + '|rover');
-  assert.equal(rover.state, 'work');
-  bots.clear(); assert.equal(bots.book.size, 0); assert.equal(bots.animating(), 0);
 });
 
 test('바퀴 로봇: 도착점 곁(책상 옆 발사대·랙 앞)에 선 직원은 장애로 보지 않음 — 옆자리 직원 때문에 멈추지 않음', () => {

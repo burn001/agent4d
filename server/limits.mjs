@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { UsagePoller, USAGE_DEFAULTS } from './usage.mjs';
+import { UsagePoller, USAGE_DEFAULTS, pickFable } from './usage.mjs';
 import { ccvizHome } from './home.mjs';
 
 export const OAUTH_URL = 'https://api.anthropic.com/api/oauth/usage';
@@ -57,6 +57,8 @@ export function parseOauthUsage(body) {
   if (!j || typeof j !== 'object') return null;
   const pick = (w) => (w && typeof w === 'object' && w.utilization != null ? { pct: w.utilization, resetsAt: w.resets_at } : null);
   const out = { five_hour: pick(j.five_hour), seven_day: pick(j.seven_day) };
+  const fb = pickFable(j, (w) => pick(w));
+  if (fb) out.seven_day_fable = fb;
   return out.five_hour || out.seven_day ? out : null;
 }
 
@@ -77,7 +79,9 @@ export function mergeLimits({ sl, oa, nowMs = Date.now(), staleSec = 600, plan =
     source = wins.every((w) => w.source === wins[0].source) ? wins[0].source : oldest.source;
   }
   const ageSec = capturedAt ? Math.max(0, Math.round((nowMs - Date.parse(capturedAt)) / 1000)) : null;
-  return { ok: true, source, capturedAt, ageSec, stale: ageSec != null && ageSec > staleSec, five_hour: five, seven_day: seven, plan };
+  // Fable 주간: OAuth 응답에만 있다(statusLine 에는 없음). 출처·나이 계산에는 넣지 않는다 — 기존 두 창 동작 그대로
+  const fable = oa && oa.seven_day_fable ? normWindow(oa.seven_day_fable.pct, oa.seven_day_fable.resetsAt, 'oauth', oa.capturedAt, nowMs, { allowNoReset: true, estimated: !!oa.seven_day_fable.estimated }) : null;
+  return { ok: true, source, capturedAt, ageSec, stale: ageSec != null && ageSec > staleSec, five_hour: five, seven_day: seven, seven_day_fable: fable, plan };
 }
 
 /**
@@ -143,15 +147,16 @@ export class LimitsCollector {
     return true;
   }
 
-  /** 지금 Limits(의 error·estimated). source off 면 disabled */
+  /** 지금 Limits(의 error·estimated + seven_day_fable). source off 면 disabled */
   current() {
     const nowMs = this.now();
-    if (this.source === 'off' && !this.demo) return { ok: true, source: null, five_hour: null, seven_day: null, disabled: true };
+    if (this.source === 'off' && !this.demo) return { ok: true, source: null, five_hour: null, seven_day: null, seven_day_fable: null, disabled: true };
     if (this.demo) { // --demo 는 네트워크 없이 고정 값(한도 옵트인과 무관하게 보여 준다)
       const capturedAt = new Date(nowMs - 12 * 60_000).toISOString();
       const sl = { capturedAt, five_hour: { pct: 72, resetsAt: Math.floor((nowMs + 3 * 3600_000 + 12 * 60_000) / 1000) },
         seven_day: { pct: 93, resetsAt: Math.floor((nowMs + 22 * 3600_000) / 1000) } };
-      return mergeLimits({ sl, nowMs, staleSec: this.staleSec, plan: 'max' });
+      const oa = { capturedAt, five_hour: null, seven_day: null, seven_day_fable: { pct: 41, resetsAt: new Date(nowMs + 22 * 3600_000).toISOString() } };
+      return mergeLimits({ sl, oa, nowMs, staleSec: this.staleSec, plan: 'max' });
     }
     const p = this.poller;
     const L = mergeLimits({ sl: this.usesStatusline ? this.sl : null, oa: p ? p.value : null, nowMs, staleSec: this.staleSec, plan: p ? p.plan : null });
@@ -179,7 +184,8 @@ export class LimitsCollector {
   _notify() {
     const cur = this.current();
     const key = JSON.stringify({ ...cur, ageSec: undefined, five_hour: cur.five_hour && { ...cur.five_hour, resetsInSec: undefined },
-      seven_day: cur.seven_day && { ...cur.seven_day, resetsInSec: undefined } });
+      seven_day: cur.seven_day && { ...cur.seven_day, resetsInSec: undefined },
+      seven_day_fable: cur.seven_day_fable && { ...cur.seven_day_fable, resetsInSec: undefined } });
     if (key === this._lastJson) return;
     this._lastJson = key;
     for (const fn of this.listeners) { try { fn(cur); } catch {} }

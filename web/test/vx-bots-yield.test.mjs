@@ -1,5 +1,5 @@
 // 도구 로봇 팀 보완 2 — 직원이 바퀴 로봇에게 길 비켜 주기(우선순위·막힘 상한) · 드론 층 나누기 · 옆 비킴 가구 한도
-//   · 회의실 출발점(탁자 밖) · 넓은 몸 길 · 2D 먼 축소 점 표시
+//   · 회의실 출발점(탁자 밖) · 넓은 몸 길
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BotBook, BOT, avoidPlan, roverPrio } from '../voxel/vx-bot-core.mjs';
@@ -7,7 +7,6 @@ import { makeBotEnv, roverObstacles, roverPad, roverRoute, BOT_BODY, botRack } f
 import { botYield, separate, YIELD } from '../voxel/crowd-core.mjs';
 import { navClear, navSolid } from '../voxel/nav-core.mjs';
 import { computeOffice } from '../voxel/layout.js';
-import { Vx2DBots, FAR_S } from '../flat/vx2d-bots.js';
 
 let ord = 0;
 const N = (id, parentId, kind) => ({ id, parentId, kind, status: 'active', order: ord++ });
@@ -185,31 +184,6 @@ test('회의실 바퀴 로봇: 출발점이 탁자 밖(직원 등 뒤) · 탁자
     for (; t < 6 && b.state !== 'work'; t += 1 / 60) { env.beginFrame(); book.step(t, 1 / 60, 1, env); }
     assert.ok(t < BOT.LIFT + BOT.MAX_TRIP + 0.05, `${id} 도착 ${t.toFixed(2)}초`);
   }
-});
-
-test('2D 먼 축소(s < FAR_S): 로봇을 점으로 그림 — 색마다 fill 한 번(로봇 수에 비례하지 않음) · 책상 팔 생략', () => {
-  const lay = office(), view = fakeView(lay);
-  const calls = { fill: 0, rect: 0 };
-  const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^[a-z]/.test(k) ? (...a) => { if (k in calls) calls[k]++; } : undefined), set: (o, k, v) => { o[k] = v; return true; } });
-  Object.assign(view, {
-    vis: new Map([...view.chars.keys()].map((id) => [id, { id, hidden: false, scopeK: 1, projA: 1 }])),
-    tokens: { isLight: false, error: '#f00', ok: '#0f0', skill: '#ff0', stopped: '#888' },
-    pal: { drone: '#ccc', rotor: '#888', metal: '#999', metalDark: '#333', forklift: '#e8a33a', hazard: '#e3b341', paper: '#fff', ledIdle: '#155', ledOff: '#111', deskTop: '#444', shoe: '#222' },
-    reduced: false, _X: (x) => x * 0.8, _Y: (z) => z * 0.8,
-  });
-  const bots = new Vx2DBots(view);
-  const ids = [...view.chars.keys()].filter((k) => view.chars.get(k).room.type === 'office');
-  const cats = ['read', 'shell', 'web', 'write', 'search', 'read'];
-  ids.slice(0, 6).forEach((id, i) => bots.start(id, { toolUseId: 'x' + i, cat: cats[i] }, false));
-  for (let t = 0; t < 1.5; t += 1 / 30) { view._now = t; bots.step(t, 1 / 30); }
-  bots.draw(ctx, 1.5, 0.8);
-  assert.equal(bots.drawn, 0, '아래 층(캐릭터 위)에서는 그리지 않음');
-  bots.drawTop(ctx, 1.5, 0.8);
-  assert.ok(0.8 < FAR_S);
-  assert.equal(bots.drawn, 5, '책상 팔 빼고 다섯');
-  assert.equal(calls.rect, 5);
-  assert.ok(calls.fill <= 4, `fill ${calls.fill}`);
-  bots.drawTop(ctx, 1.5, 20); assert.equal(bots.drawn, 5, '가까우면 drawTop 은 아무것도 안 함(drawn 그대로)');
 });
 
 test('드론 층 나누기: 셋이 한 공역에서 겹치면 층 0·1·2 로 모두 다름(열쇠 순) · 마주 오는 빠른 드론은 가까워지기 전에 미리 층을 나눔', () => {

@@ -680,6 +680,8 @@ export class VoxelView {
   _floorY(ch) { return 0; }
   /** 프레임마다(작업 대상 층 갱신 뒤, 말풍선·이름표 앞) 하위 표현이 더 할 일 */
   _frameHook(now, dt) {}
+  /** 캐릭터 하나 그리기 갈고리(Poly Studio 가 동물 캐릭터로 바꿈). far = 두 상자 원경 */
+  _drawChar(ch, look, fx, L, G, far) { if (far) drawCharacterFar(ch, look, fx, L); else drawCharacter(ch, look, fx, L, G); }
   /** 홀로그램 층 갱신(vx-holo update) — 갈고리: LabView 가 반지름 보간 동안 m.pos 를 보간 자리로 바꿔 부름 */
   _holoPass(now, dt) { this.holo.update(now, dt, this.camera, this.container.clientHeight || 1); }
   /** 끝난 기계를 지금 놓아줘도 되나(연구소: 승강판으로 내려가는 0.8초 뒤) — 오피스는 바로 */
@@ -1213,14 +1215,14 @@ export class VoxelView {
       fx.monK = ch._monK || 0;
       const fy = this._floorY(ch); // 연구소 브리지·경사로(오피스는 0)
       if (fy) { L.lift = fy; G.lift = fy; }
-      if (lod && ch.id !== this.focusId) { drawCharacterFar(ch, this._look(ch), fx, L); if (ch._heat && ch._heat.on) HF.draw(ch, G, now, this.reduced, true); if (fy) { L.lift = 0; G.lift = 0; } continue; }
+      if (lod && ch.id !== this.focusId) { this._drawChar(ch, this._look(ch), fx, L, G, true); if (ch._heat && ch._heat.on) HF.draw(ch, G, now, this.reduced, true); if (fy) { L.lift = 0; G.lift = 0; } continue; }
       fx.focus = ch.id === this.focusId; fx.hover = ch.id === this.hoverId;
       fx.detail = fx.focus || Math.hypot(ch.pos.x - cp.x, cp.y, ch.pos.z - cp.z) < VX_DETAIL_DIST; // 잔 장식(안경알·밑창·소매 끝 등)은 가까이서만
       fx.metaSkill = !!(n.meta && n.meta.skill) && ch.state !== 'leave';
       fx.doneLead = ch.lead && isEnded(n);
       fx.idle = runVisStatus(n, clockMs) === 'idle'; // 전경 셸이 도는 중이면 대기(고개 기울임)가 아니라 작업
       fx.catColor = ch.workCat === 'skill' ? tok.skill : this.kindColor('main');
-      drawCharacter(ch, this._look(ch), fx, L, G);
+      this._drawChar(ch, this._look(ch), fx, L, G, false);
       if (ch._heat && ch._heat.on) HF.draw(ch, G, now, this.reduced, false);
       if (fy) { L.lift = 0; G.lift = 0; }
     }

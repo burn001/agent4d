@@ -70,8 +70,8 @@ test('직원: ctx.held 에 있으면 오류로 끝나도 문으로 나가지 않
   assert.ok(c.ch.state === 'leave' || c.ch.state === 'gone');
 });
 
-test('복셀 3D·2D 뷰가 같은 판정을 쓴다(소스): vxHeldEnded → ctx.held, 기계 자리 반납도 붙잡음을 따른다', () => {
-  for (const f of ['../voxel/office.js', '../flat/voxel2d.js']) {
+test('복셀 3D 뷰가 판정을 쓴다(소스): vxHeldEnded → ctx.held, 기계 자리 반납도 붙잡음을 따른다', () => {
+  for (const f of ['../voxel/office.js']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.match(src, /vxHeldEnded\(/, f);
     assert.match(src, /this\._ctx\.held = this\._held/, f);

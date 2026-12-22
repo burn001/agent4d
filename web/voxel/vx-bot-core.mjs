@@ -406,14 +406,16 @@ export class BotBook {
       if (!p0) { b.state = 'gone'; return; }
       b.p = { x: p0.x, y: p0.y, z: p0.z };
       if (g0 && g0.yaw != null) b.yaw = g0.yaw;
+      else if (p0.yaw != null) b.yaw = p0.yaw; // 충전소 칸: 서 있던 방향(코 = 충전 판)
       b.snap = false;
     }
     if (!pad && b.state !== 'vanish' && (b.state === 'back' || b.state === 'land' || b.orphan)) { b.state = 'vanish'; b.st = now; }
+    const dock = b.kind === 'rover' && pad && pad.yaw != null; // 충전소에서 나가고 돌아옴 — 나타남·사라짐 없이(충전소에 세워 둔 로봇이 그대로 출동)
     switch (b.state) {
       case 'launch': { // 책상 위로 떠오름(바퀴 로봇 = 책상 옆에 나타남)
         const u = ((now - b.st) * k) / BOT.LIFT;
         if (pad) { b.p.x = pad.x; b.p.z = pad.z; b.p.y = pad.y + (b.kind === 'rover' ? 0 : ease(clamp01(u)) * 0.45); }
-        b.appear = clamp01(u);
+        b.appear = dock ? 1 : clamp01(u);
         if (u >= 1) { const g = env.goal(b); if (!g) { b.state = 'back'; b.seg = null; break; } b.state = 'out'; this._go(b, g, now, env, false); }
         break;
       }
@@ -450,12 +452,12 @@ export class BotBook {
       case 'land': {
         const u = ((now - b.st) * k) / BOT.LIFT;
         if (pad) { // 바퀴 로봇은 내려앉은 자리에서 책상 옆으로 미끄러짐(코앞에서 막혀 일찍 내려앉아도 순간 이동 없음)
-          if (b.kind === 'rover') { const m = Math.min(1, dt * k * 6); b.p.x += (pad.x - b.p.x) * m; b.p.z += (pad.z - b.p.z) * m; }
+          if (b.kind === 'rover') { const m = Math.min(1, dt * k * 6); b.p.x += (pad.x - b.p.x) * m; b.p.z += (pad.z - b.p.z) * m; if (dock) b.yaw = turn(b.yaw, pad.yaw, dt * 8 * k); } // 칸에 들어서며 코를 충전 판으로
           else { b.p.x = pad.x; b.p.z = pad.z; }
           b.p.y = pad.y + (b.kind === 'rover' ? 0 : (1 - ease(clamp01(u))) * 0.45);
         }
-        b.appear = 1 - clamp01(u);
-        if (u >= 1) b.state = 'gone';
+        b.appear = dock ? 1 : 1 - clamp01(u);
+        if (u >= 1) { b.state = 'gone'; if (dock) b.docked = true; } // 충전소에 세워 둔 로봇(vx-bots 가 그림)이 이어받음
         break;
       }
       case 'vanish': {

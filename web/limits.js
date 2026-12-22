@@ -1,4 +1,4 @@
-// 사용 한도 게이지 — 5시간·7일 창 사용률과 재설정까지 남은 시간.
+// 사용 한도 게이지 — 5시간·7일 창 사용률과 재설정까지 남은 시간. Fable 주간은 값이 있을 때만 셋째 게이지.
 //   const lg = mountLimits({ el /* #limits */, now = () => Date.now() });
 //   lg.set(limits /* *); lg.setReplaying(bool); lg.dispose;
 // formatLimit·formatAge·formatRemain·formatResetAt 은 DOM 없는 순수 함수(node 시험 대상).
@@ -12,7 +12,7 @@ export const DANGER_PCT = 90;
 export const STALE_SEC = 600;
 const srcLabel = (k) => (k === 'statusline' || k === 'oauth' ? tr(`sound.lim.src.${k}`) : '');
 const winLabel = (k) => tr(`sound.lim.win.${k}`);
-const WIN_SHORT = { five_hour: '5h', seven_day: '7d' };
+const WIN_SHORT = { five_hour: '5h', seven_day: '7d', seven_day_fable: 'F' };
 
 const msOf = (iso) => { const t = typeof iso === 'number' ? iso : Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 
@@ -94,6 +94,8 @@ export function limitsView(limits, nowMs = Date.now()) {
   const L = limits || {};
   const wins = ['five_hour', 'seven_day'].map((k) => ({ key: k, win: L[k] || null }));
   const any = wins.some((w) => w.win && w.win.pct != null);
+  // Fable 주간: 값이 있을 때만 붙인다(null 이면 게이지 자체를 숨김)
+  if (L.seven_day_fable && L.seven_day_fable.pct != null) wins.push({ key: 'seven_day_fable', win: L.seven_day_fable });
   if (!L || L.disabled || !any) return { visible: false, stale: false, age: '', items: [] };
   const cap = msOf(L.capturedAt);
   const ageSec = cap != null ? (nowMs - cap) / 1000 : (L.ageSec ?? null);
@@ -166,6 +168,7 @@ export function mountLimits({ el, now = () => Date.now() } = {}) {
     lastHtml = html;
     pills.innerHTML = pillsHtml;
     mini.innerHTML = miniHtml;
+    mini.classList.toggle('n3', v.items.length > 2);
     mini.title = v.items.map((it) => it.title).join('\n\n') + note;
     el.classList.toggle('stale', v.stale);
     if (open) card.innerHTML = cardHtml;

@@ -10,7 +10,7 @@ import { createMockSource } from './mock.js';
 import { KINDS, KIND_LABEL, KIND_SHAPE } from './layout.js';
 import { CATS, CAT_LABEL } from './icons.js';
 import { HOLO_KIND } from './holo-core.mjs';
-import { RENDERERS, RENDERER_LABEL, DEFAULT_RENDERER, isRenderer, storedRenderer, nextRenderer, normRenderer, normDim, initialDim, renderer2dFor, DIM_LABEL, familyOf } from './renderers.js';
+import { RENDERERS, RENDERER_LABEL, DEFAULT_RENDERER, isRenderer, storedRenderer, nextRenderer, normRenderer, normDim, initialDim, renderer2dFor, has2d, dimFor, DIM_LABEL, familyOf } from './renderers.js';
 import { ReplayEngine, createLocalReplayApi } from './replay/engine.mjs';
 import { mountReplayUI, fmtClock } from './replay/ui.mjs';
 import { serializeSelection, parseSelection, selectionLabel, sessionsOf, sessionHint } from './projects.js';
@@ -46,6 +46,8 @@ import { mountPlans } from './plan-ui.js'; // 계획 보드(⚙ 켬/끔)
 import { t as tr, applyDom, fmtNum } from './i18n.mjs'; // 다국어
 import { setLangPref, lang as curLang } from './i18n.mjs'; // 원격 조작 lang 명령
 import { mountControl } from './control.js'; // 화면 원격 조작(받는 쪽)
+import { mountAutoReload } from './autoreload.js'; // 웹 빌드가 바뀌면 자동 새로고침
+import { glWarm } from './gl-warm.mjs'; // 셰이더 비동기 컴파일
 import { bgmCommand } from './bgm-list.mjs'; // bgm 명령(선곡 기준·플레이리스트·곡)
 import { localizeEvent, localizeSnapshot, localizeProjects } from './i18n-server.mjs'; // 서버가 조합한 문구 → 지금 언어(ko 면 그대로)
 import { quipsOn, setQuipsOn } from './voxel/quip-pref.mjs'; // 복셀 생각·말풍선(ctl quips)
@@ -72,6 +74,7 @@ const TOKEN = params.get('t'); // 보통 서버가 302 로 지우고 쿠키로 �
 const SHOW_FPS = flag('fps');
 // ?mock=1&ctx=85: 메인 컨텍스트 사용률을 고정(과열 단계 미리 보기·시험)
 const CTX_FIX = params.has('ctx') && isFinite(Number(params.get('ctx'))) ? Math.max(0, Math.min(100, Number(params.get('ctx')))) : null;
+// ?ctx= 는 autocompact 기준 대비 %(— 85 = 과열, 창 대비로는 34%)
 const mockCtxOpts = () => (CTX_FIX != null ? { mainStart: CTX_FIX / 100, mainStep: 0 } : {});
 // 3차: 전체 보기. live 는 기본 '전체', mock 은 ?scope= 가 있을 때만(기존 ?mock=1 화면은 그대로)
 const URL_SCOPE = params.get('scope');
@@ -151,13 +154,16 @@ let focusId = null;
 let pendingScopeFocus = null; // 세션을 골랐는데 그 메인 노드가 아직 없을 때(도착하면 카메라 이동)
 
 // 3D·2D: 기본 3D. 저장 'ccviz.dim', URL ?dim=2d|3d 는 이번 접속에서만 우선(저장값은 덮지 않음, 소리 토글 와 같은 방식)
-let dim = initialDim(params.get('dim'), lsGet('ccviz.dim'));
+// 복셀 계열은 2D 판이 없다 — dimPref = 고른 값(저장), dim = 지금 표현에서 실제로 그리는 차원
+let dimPref = initialDim(params.get('dim'), lsGet('ccviz.dim'));
+let dim = dimFor(viewMode, dimPref);
 const DIR_CLASS = {};        // 차원 → 카메라 클래스(동적 import 로 받음)
 async function loadView(mode, d) {
   if (d === '2d') {
-    const r = renderer2dFor(mode); // 2D 판이 없는 표현은 Flow 2D 로 그리고 '준비 중'
+    const r = renderer2dFor(mode);
+    if (!r) throw new Error('no 2d view: ' + mode); // 복셀 계열은 2D 판 없음(부르는 쪽이 dimFor 로 거름)
     const [C, D] = await Promise.all([r.load(), import('./flat/camera2d.js').then((m) => m.Director2D)]);
-    return { C, D, opts: r.pending ? { pending: r.pending, pendingLabel: RENDERER_LABEL[r.pending], pendingBaseLabel: r.base && r.base !== 'flow' ? RENDERER_LABEL[r.base] : null } : {} };
+    return { C, D, opts: {} };
   }
   const [C, D] = await Promise.all([RENDERERS[mode](), import('./camera.js').then((m) => m.CameraDirector)]);
   return { C, D, opts: {} };
@@ -167,6 +173,7 @@ async function createView(mode, d = dim) {
   DIR_CLASS[d] = D;
   const v = new C($('stage'), $('labels'), opts);
   if (v.setSessions) v.setSessions({ book: conflicts });
+  if (!v.flat && v.renderer) glWarm(v.renderer); // 첫 그리기의 셰이더를 비동기로 미리 컴파일(화면 ≈3초 멈춤 없앰)
   return v;
 }
 const isGlFail = (e) => /webgl/i.test(String((e && e.message) || e));
@@ -186,6 +193,7 @@ catch (e) {
     // WebGL 생성 실패(저사양·드라이버 차단) 또는 3D 모듈을 못 받음 → 2D 로(저장값은 그대로 — 다음 접속에 다시 3D 시도)
     if (dim === '3d') flash(glFailMsg, 7000);
     dim = '2d';
+    if (!has2d(viewMode)) viewMode = DEFAULT_RENDERER; // 복셀 계열은 2D 판이 없어 Flow 2D 로
     view = await createView(viewMode, '2d');
   }
 }
@@ -554,7 +562,7 @@ function setTimeScale(k) { timeScale = k; if (view.setTimeScale) view.setTimeSca
 // 표현 전환. 상단 바 드롭다운 하나(표현 3종 + 3D·2D) — 순환 버튼·#btn-dim 토글 대신
 const viewSel = mountViewSelector({
   button: $('btn-view'),
-  get: () => ({ view: viewMode, dim, pending: dim === '2d' ? renderer2dFor(viewMode).pending : null }),
+  get: () => ({ view: viewMode, dim, no2d: !has2d(viewMode) }),
   onView: (v) => switchView(v),
   onDim: (d) => setDim(d),
 });
@@ -564,6 +572,8 @@ const dimLabel = viewLabel;
 async function setDim(d, { save = true } = {}) {
   d = normDim(d);
   if (!d) return false;
+  if (d === '2d' && !has2d(viewMode)) { flash(tr('app.flash.no2d', { name: RENDERER_LABEL[viewMode] })); return false; }
+  dimPref = d;
   if (save) {
     lsSet('ccviz.dim', d);
     const u = new URL(location.href);
@@ -573,8 +583,9 @@ async function setDim(d, { save = true } = {}) {
   return switchView(viewMode, d);
 }
 let switching = false;
-async function switchView(next, nextDim = dim) {
+async function switchView(next, nextDim) {
   next = normRenderer(next) || nextRenderer(viewMode);
+  nextDim = dimFor(next, nextDim || dimPref); // 복셀 계열로 가면 3D, Flow·Planet 으로 돌아오면 고른 차원
   if ((next === viewMode && nextDim === dim) || switching || !isRenderer(next)) return false;
   switching = true; viewSel.setDisabled(true);
   let nv = null;
@@ -680,7 +691,7 @@ function onEvent(ev, opts = {}) {
   // 빠른 재생에서는 포커스 노드만 말풍선
   const sayOk = fx && (speed < 16 || ev.nodeId === focusId);
   const n = store.nodes.get(ev.nodeId);
-  if (ctxUi && ev.type === 'node-update' && ev.patch && ev.patch.meta && ev.patch.meta.ctx) ctxUi.noteCtx(ev, n); // 병합 전 값과 비교(30·70·90% 첫 넘김·급락 → 패널 줄)
+  if (ctxUi && ev.type === 'node-update' && ev.patch && ev.patch.meta && ev.patch.meta.ctx) ctxUi.noteCtx(ev, n); // 병합 전 값과 비교(과열 단계 경계 첫 넘김·급락 → 패널 줄)
   if (plans && plans.on && (ev.type === 'node-update' || ev.type === 'node-add')) plans.event(ev, ev.type === 'node-add' ? store.nodes.get(ev.nodeId) : n, { quiet }); // 병합 전 값과 비교(항목 연출)
   switch (ev.type) {
     case 'node-add': {
@@ -788,7 +799,7 @@ function demoLimitsFor() {
   // mock·demo 화면: 서버 --demo 와 같은 모양의 고정 값(주의·경고·오래됨)
   const H = 3600e3, now = Date.now(), cap = new Date(now - 12 * 60000).toISOString();
   const w = (pct, inMs) => ({ pct, resetsAt: new Date(now + inMs).toISOString(), resetsInSec: Math.round(inMs / 1000), source: 'statusline', capturedAt: cap, expired: false });
-  return { ok: true, source: 'statusline', capturedAt: cap, ageSec: 720, stale: true, five_hour: w(72, 2 * H + 40 * 60000), seven_day: w(93, 53 * H), plan: 'max' };
+  return { ok: true, source: 'statusline', capturedAt: cap, ageSec: 720, stale: true, five_hour: w(72, 2 * H + 40 * 60000), seven_day: w(93, 53 * H), seven_day_fable: { ...w(41, 53 * H), source: 'oauth' }, plan: 'max' };
 }
 let pl = null;
 
@@ -1099,11 +1110,11 @@ function connect() {
     if (src !== es) return;
     setLoading('');
     evq.clear(); // snapshot 이 앞 이벤트를 대신함(넘친 연결의 다시 맞추기 포함)
-    try { const d = JSON.parse(e.data); if (all) onSnapshotAll(d); else onSnapshot(d); } catch (err) { console.warn('snapshot parse', err); }
+    try { const d = JSON.parse(e.data); if (all && d.loading) setLoading(tr('app.loading.more')); if (all) onSnapshotAll(d); else onSnapshot(d); if (view && view.renderer && view.renderer.__glWarm) view.renderer.__glWarm.again(); } catch (err) { console.warn('snapshot parse', err); } // 서버가 아직 세션을 읽는 중이면 작은 표시
   });
   src.addEventListener('ev', (e) => { if (src !== es) return; try { evq.push({ ev: JSON.parse(e.data) }); } catch (err) { console.warn('ev parse', err); } }); // 예산 큐(JSON 풀기는 메시지 때 — 예산 안에 넣으면 따라잡기가 2～3배 느려짐, 실측)
   src.addEventListener('batch', (e) => { if (src !== es) return; try { for (const it of batchItems(JSON.parse(e.data))) { it.batch = true; evq.push(it); } } catch (err) { console.warn('batch parse', err); } }); // 서버가 몰림 창을 정리해 보낸 묶음(뒤쪽만 연출)
-  src.addEventListener('projects', (e) => { if (src !== es) return; try { const d = JSON.parse(e.data); evq.push({ fn: () => onProjects(d) }); } catch (err) { console.warn('projects parse', err); } }); // 이벤트와 순서 유지
+  src.addEventListener('projects', (e) => { if (src !== es) return; try { const d = JSON.parse(e.data); if (d.loaded) setLoading(''); evq.push({ fn: () => onProjects(d) }); } catch (err) { console.warn('projects parse', err); } }); // 이벤트와 순서 유지
   src.addEventListener('limits', (e) => { if (src !== es) return; try { lg.set(JSON.parse(e.data)); } catch (err) { console.warn('limits parse', err); } });
   src.addEventListener('mem', (e) => { if (src !== es) return; try { mg.set(JSON.parse(e.data)); mg.setStale(false); } catch (err) { console.warn('mem parse', err); } });
   src.addEventListener('root', (e) => {
@@ -1764,8 +1775,10 @@ const ctlHooks = {
   reload: () => ({ after: () => location.reload() }),
   toast: ({ text, sec }) => { flash(`<b>${escapeAttr(text)}</b>`, sec * 1000); return {}; },
 };
+// 서버의 웹 파일이 바뀌면(커밋·브랜치 전환·agent4d update) 열린 화면이 알아서 새로고침 — 재생 중·입력 중이면 끝난 뒤
+const autoReload = mountAutoReload({ isReplaying: () => replaying, notice: (html, ms) => flash(html, ms) });
 ctl = mountControl({
-  hooks: ctlHooks, relApi, live: MODE === 'live',
+  hooks: ctlHooks, relApi, live: MODE === 'live', onNewBuild: () => autoReload.newBuild(),
   onIdChange: () => { if (!replaying && es) connect(); }, // 복제 탭이라 id 를 바꿨으면 새 id 로 다시 등록
   getState: () => ({
     view: viewMode, dim, theme: themePref, themeResolved: resolveTheme(), scope: serializeSelection(sel),

@@ -1141,7 +1141,7 @@ export function artHistorySample(projectId, nowMs = Date.now(), { mainNode = 's:
 }
 
 // ───────────── 토글 저장(⚙ 메뉴 '작업 대상 층') ─────────────
-export const ART_VIEWS_READY = new Set(['flow', 'planet', 'voxel', 'lab']); // 흐름 · Planet·복셀 · 복셀 연구소(가운데 플랫폼)
+export const ART_VIEWS_READY = new Set(['flow', 'planet', 'voxel', 'lab', 'studio']); // 흐름 · Planet·복셀 · 복셀 연구소(가운데 플랫폼)
 /** 저장값이 없을 때 켜 두는 표현(복셀 연구소: 꺼 두면 가운데 플랫폼이 비어 표현의 뜻이 없음 — 설계 결정 D4) */
 export const ART_DEFAULT_ON = new Set(['lab']);
 export const artStoreKey = (view) => `ccviz.artifacts.${view}`;

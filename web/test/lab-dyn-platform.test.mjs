@@ -1,10 +1,9 @@
 // node --test "web/test/lab-dyn-platform.test.mjs"   [B] Artifact Layer(플랫폼) 동적 표현 — 동사 색(blockTint)·읽기/쓰기 구별(스캔 막·윗판 교체)·
-// 프린트 갠트리·파도 블록 튐·구역 활동 열(sectorHeat)·코어 고리·맥동 위상·기자재발 운반(env.actOrigin)·상한·2D 반영
+// 프린트 갠트리·파도 블록 튐·구역 활동 열(sectorHeat)·코어 고리·맥동 위상·기자재발 운반(env.actOrigin)·상한
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LAB, LAB_PERF } from '../lab/lab-const.mjs';
 import { LP, labSectorPlan, labPlatformGeometry, blockTint, sectorHeat, sectorHeatA, newBulkMem } from '../lab/lab-platform-core.mjs';
-import { drawPlatformDynamic2D } from '../flat/lab2d-platform.js';
 import { computeLab } from '../lab/lab-layout-core.mjs';
 import { ArtBook, ArtFx, ArtGeo, ART_KEYS, artKeyColor } from '../artifact-core.mjs';
 import { KI } from '../art-meta.mjs';
@@ -218,38 +217,6 @@ test('(9) 코어: 10초 안 쓰기 5번 → 퍼지는 고리, 쓰기 없으면 0
   // 10초 넘게 쉬면 멈춤
   const p1 = e._corePh.get(S.pid).ph; labPlatformGeometry(S.book, S.plans, S.fx, 30.2, e, new ArtGeo());
   assert.equal(e._corePh.get(S.pid).ph, p1, '쉬면 멈춤');
-});
-
-function rec2d() {
-  const log = [], ctx = { log, lineWidth: 1, globalAlpha: 1, strokeStyle: '', fillStyle: '', font: '' };
-  for (const k of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'arc', 'ellipse', 'rect', 'roundRect', 'fillRect', 'strokeRect', 'save', 'restore', 'setLineDash', 'fillText']) ctx[k] = () => { log.push({ op: k }); };
-  ctx.stroke = () => log.push({ op: 'stroke', w: ctx.lineWidth, a: ctx.globalAlpha, c: ctx.strokeStyle });
-  ctx.fill = () => log.push({ op: 'fill', a: ctx.globalAlpha, c: ctx.fillStyle });
-  ctx.measureText = (s) => ({ width: String(s).length * 7 });
-  return ctx;
-}
-test('(10) 2D: write 블록 채움이 write 색, read 연출 중 테가 read 색 2px 이상, 코어 고리', () => {
-  const S = scene(20, 2);
-  const room = computeLab([{ id: 'm', kind: 'main', order: 0, status: 'active', label: 'main' }], 'm', null, {}).rooms[0];
-  const s = 12, view = { _s: s, pal: {}, tokens: { text: '#eee', isLight: false }, reduced: false, clock: () => Date.parse(ts(31)) };
-  view._X = (x) => x * s + 400; view._Y = (z) => z * s + 300;
-  const ids = [...S.plan.cellOf.keys()], it = S.book.get(S.pid, ids[0]);
-  apply(S, [{ k: 'file', id: ids[0], p: it.p, d: it.d, n: it.n, v: 'modify', sz: 1 }], 30, 'tuW', 10);
-  const W = artKeyColor('write', false), R = artKeyColor('read', false);
-  const c1 = rec2d();
-  assert.equal(drawPlatformDynamic2D(c1, view, room, S.plan, S.book, S.fx, 10.2), true);
-  assert.ok(c1.log.some((l) => l.op === 'fill' && l.c === W && l.a > 0.5), 'write 채움');
-  assert.ok(c1.log.some((l) => l.op === 'stroke' && l.c === W), '코어 고리');
-  const it2 = S.book.get(S.pid, ids[1]);
-  S.fx.note(S.book.apply(ev('tool-start', [{ k: 'file', id: ids[1], p: it2.p, d: it2.d, n: it2.n, v: 'read' }], 31, 'tuRd'), S.pid), 'n1', 20);
-  const c2 = rec2d();
-  drawPlatformDynamic2D(c2, view, room, S.plan, S.book, S.fx, 20.3);
-  assert.ok(c2.log.some((l) => l.op === 'stroke' && l.c === R && l.w >= 2), 'read 테');
-  assert.equal(ART_KEYS[KI.write], 'write');
-  // 움직임 줄이기: 코어 고리 없음
-  const c3 = rec2d();
-  drawPlatformDynamic2D(c3, { ...view, reduced: true }, room, S.plan, S.book, S.fx, 20.3);
-  assert.ok(!c3.log.some((l) => l.op === 'stroke' && l.c === W && l.w === Math.max(1.5, 0.08 * s)), '정지');
 });
 
 test('(11) LabPlatform3D._actOrigin: e.tu === 기자재 node.meta.toolUseId → 꼭대기(보간 자리), Map 은 _layoutVer 가 바뀔 때만, 결과 객체 재사용', async () => {

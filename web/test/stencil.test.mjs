@@ -134,11 +134,10 @@ test('색: 테마별, 고른 프로젝트 진하게, 페이드 따라 흐려짐'
   assert.ok(Math.abs(stencilStyle(true, 0.5).alpha - l.alpha / 2) < 1e-9);
 });
 
-test('2D 평면도는 three 없이(정적 import), 3D·2D 가 같은 순수 모듈', () => {
-  const src2 = fs.readFileSync(new URL('../flat/vx2d-stencil.js', import.meta.url), 'utf8');
+test('스텐실 글자 텍스처는 three 없이(정적 import), 3D 가 순수 모듈(stencil-core)을 씀', () => {
   const tex = fs.readFileSync(new URL('../voxel/stencil-tex.js', import.meta.url), 'utf8');
-  for (const s of [src2, tex]) assert.ok(!/from ['"]three/.test(s));
+  assert.ok(!/from ['"]three/.test(tex));
   const s3 = fs.readFileSync(new URL('../voxel/vx-stencil.js', import.meta.url), 'utf8');
-  for (const s of [src2, s3]) assert.ok(s.includes("stencil-core.mjs") && s.includes('stencilPlace') && s.includes('stencilTargets'));
+  assert.ok(s3.includes('stencil-core.mjs') && s3.includes('stencilPlace') && s3.includes('stencilTargets'));
   assert.ok(/polygonOffset: true/.test(s3) && /depthWrite: false/.test(s3), '데칼: 깊이 쓰기 없음 + polygonOffset');
 });

@@ -125,12 +125,9 @@ test('라이브: 유예 뒤 다시 살아나면(또는 하위가 다시 일하�
   for (const id of ['s:live', 's:main', 's:other']) assert.ok(!v.chars.get(id).forceLeave && v.chars.get(id).state !== 'gone', id + ' 그대로');
 });
 
-test('배선: 3D VoxelView(오피스·연구소 바탕)와 2D Voxel2DView(오피스·연구소 2D 바탕)가 매 프레임 stepLeadExit 를 부름', () => {
+test('배선: 3D VoxelView(오피스·연구소 바탕)가 매 프레임 stepLeadExit 를 부름', () => {
   const o = readFileSync(path.join(WEB, 'voxel/office.js'), 'utf8');
   assert.match(o, /import \{ stepLeadExit \} from '\.\/lead-exit-core\.mjs'/);
   assert.match(o, /layoutNow\(\) \{ stepLeadExit\(this, this\._now, this\.nodes, this\.clock\(\), true\); this\._relayout/, '3D: 스냅샷 직후 layoutNow 도 먼저');
   assert.match(o, /stepLeadExit\(this, now, this\.nodes, this\.clock\(\)\);[^\n]*\n\s*if \(this\.layoutDirty && now - this\.lastLayout > 0\.15\) this\._relayout\(now\);/, '3D: 배치 전에(스냅샷 첫 배치에 끝난 별관이 번쩍이지 않게)');
-  const f = readFileSync(path.join(WEB, 'flat/voxel2d.js'), 'utf8');
-  assert.match(f, /import \{ stepLeadExit \} from '\.\.\/voxel\/lead-exit-core\.mjs'/);
-  assert.match(f, /this\._heldPass\(t\);[^\n]*\n\s*stepLeadExit\(this, t, this\._nodeMap\(\), this\.clock\(\)\);/);
 });

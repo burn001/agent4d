@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { EFFORT, EffortTween } from '../effort-core.mjs';
 import { appearance } from '../voxel/appearance-core.mjs';
 import {
-  VX_EFF, VX_EFF_KINDS, EFF_HEX, vxEffort, ghostOf, vxEffortState, effKey, dress, jacketOn, body2D, deskProps, labPropsOk,
+  VX_EFF, VX_EFF_KINDS, EFF_HEX, vxEffort, ghostOf, vxEffortState, effKey, dress, jacketOn, deskProps, labPropsOk,
   leftAxis, labFwd, labLeftAxis, deskToWorld,
 } from '../voxel/vx-effort-core.mjs';
 
@@ -120,7 +120,7 @@ test('dress 연구소: high 실험복 열림 · xhigh·max 잠금+고글(눈)+�
     const hi = dress(A, 3, o), mx = dress(A, 4, o);
     assert.ok(hi.coat === 'open' && !hi.goggle && !hi.pack && hi.top === A.top, '안 옷은 그대로(앞섶 사이로 보임)');
     assert.ok(mx.coat === 'closed' && mx.goggle === 'eyes' && mx.glove && mx.mask && mx.glasses == null && !mx.hat && !mx.phones);
-    assert.equal(body2D(hi, role), EFF_HEX.coat);
+    assert.equal(hi.coatC, EFF_HEX.coat);
   }
 });
 
@@ -183,21 +183,10 @@ test('좌표: 오피스(+z 를 봄) 왼쪽 = +x, 연구소 θ 앞 = −(sinθ, c
   assert.ok(near(w.x, 10.3) && near(w.z, 5.2));
 });
 
-test('body2D: 실험복 > 재킷 > 조끼 > 윗옷', () => {
-  const A = appearance('b:1', 'staff');
-  assert.equal(body2D(A, 'staff'), A.topC);
-  assert.equal(body2D(dress(A, 3), 'staff'), dress(A, 3).waist);
-  assert.equal(body2D(dress(A, 4), 'staff'), dress(A, 4).topC);
-  assert.equal(body2D(dress(A, 4, { venue: 'lab' }), 'staff'), EFF_HEX.coat);
-  const M = appearance('b:2', 'lead');
-  assert.equal(body2D(M, 'lead'), M.topC, '팀장 medium = 정장 색(지금)');
-  assert.equal(body2D(dress(M, 1), 'lead'), M.top2C, '셔츠 바람');
-});
-
-test('소스 연결: 발광대 게이지 제거 · 오피스·연구소·2D 가 같은 dress·deskProps · 팀장 이름표 글 없음 · 외형 파일은 effort 를 모름', () => {
+test('소스 연결: 발광대 게이지 제거 · 오피스·연구소가 같은 dress·deskProps · 팀장 이름표 글 없음 · 외형 파일은 effort 를 모름', () => {
   const office = src('../voxel/office.js'), props = src('../voxel/props.js'), labP = src('../lab/lab-props.js'), labV = src('../lab/lab-view.js');
-  const v2 = src('../flat/voxel2d.js'), l2 = src('../flat/lab2d.js'), ch = src('../voxel/character.js');
-  for (const s of [office, props, labP, labV, v2, l2]) assert.ok(!/drawEffortGauge|deskGauge|_effGauge2D|labBaseOk/.test(s), '게이지 흔적 없음');
+  const ch = src('../voxel/character.js');
+  for (const s of [office, props, labP, labV]) assert.ok(!/drawEffortGauge|deskGauge|_effGauge2D|labBaseOk/.test(s), '게이지 흔적 없음');
   assert.ok(/export function drawDeskEmitter\(G, d, lead, state, col, pal, k = 0\)/.test(props));
   assert.ok(/export function drawDeskProps\(L, G, P, x, z, fx, fz, y, pal, ry = 0, ghost = 0\)/.test(props));
   assert.ok(office.includes('dress(A0, es.level, { venue })') && office.includes('_effState(ch.id, this._now || 0)') && office.includes('deskProps(st.level, { hw, lampAt })'));
@@ -205,8 +194,6 @@ test('소스 연결: 발광대 게이지 제거 · 오피스·연구소·2D 가 
   assert.ok(/function leadEffTag\(n\) \{ if \(vxEffort\(n\)\) return EMPTY;/.test(office), '팀장 이름표: 단계를 알면 글 없음');
   assert.ok(labP.includes('drawDeskProps(B.lit, G, s.p, x, z, f.x, f.z') && labP.includes('labPropsOk(used, s.p.boxes)'));
   assert.ok(labV.includes('this._effState(id, now)') && labV.includes('deskProps(es.level'));
-  assert.ok(v2.includes('dress(ap0, es.level') && v2.includes('_deskProps2D(ctx, d.occupant, s, now') && v2.includes('body2D(ap, role)'));
-  assert.ok(l2.includes('this._deskProps2D(ctx, d.occupant, s, now') && l2.includes('labFwd(a)'));
   for (const k of ["A.shoe === 'slide'", "case 'shirt':", 'look.coat', 'function gear(', 'look.glove', 'waist', 'look.neckPhones']) assert.ok(ch.includes(k), 'character.js: ' + k);
   assert.ok(!ch.includes("'brow'"), '이마 고글(옛 xhigh 연구소 차림) 없음');
   for (const f of ['../voxel/character.js', '../voxel/character-core.mjs', '../voxel/appearance-core.mjs']) assert.ok(!/effort/i.test(src(f)), f + ': 그리기·외형은 차림 칸만 알고 effort 는 모름');

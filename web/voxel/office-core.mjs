@@ -4,7 +4,7 @@
 //   · 사무실 안 새 자리(지역 좌표 → 세계): 탕비실 쉬는 자리, 특별 상호작용 시설(발송대·문서고·원격 부스·컨베이어·신호등 보드)
 //   · 바닥 조명 라인(팀장 ↔ 팀원 길) · 길 위 점 · 흐르는 대시 자리
 //   · 대기 동작(커피·기지개·생각·둘러보기) 시간표 · 쉬러 가기 판단 · 역할(복장) · 홀로그램 모니터 열림 목표
-import { pathBetween, hashStr, LEAD_DESK, SEAT_BACK } from './layout.js';
+import { pathBetween, hashStr, LEAD_DESK, SEAT_BACK, MEET_SEAT_X } from './layout.js';
 import { toWorld, xfAngle, windowWall } from './xf.mjs';
 
 const PI = Math.PI;
@@ -24,10 +24,13 @@ export const OFFICE_FX = {
   dispatch: { x: 10.1, z: 7.3, front: true },         // 발송대(앞 오른쪽 모서리) — github(택배 드론)
   client: { x: -5.4, z: -8.72, w: 2.4, h: 1.3, y: 1.5 }, // 의뢰인 창구 = 화상회의 스크린(뒤 벽, 팀장 책상 왼쪽) — 사용자 ↔ 메인
   rack: { x: 11.3, z: -8.5, w: 0.8, d: 0.7, h: 1.9 },  // 서버랙(뒤 오른쪽 구석, 예전 큰 화분 자리) — 셸 바퀴 로봇이 가는 곳(앞 = +z)
+  // 로봇 충전소(앞 벽, 포털과 벨 사이 — 앞쪽 자리라 ext 만큼 밀림): 바퀴 로봇 둘이 코를 벽(z)에 대고 충전, 출동·복귀 자리
+  dock: { x: 1.2, z: 8.35, front: true, w: 2.6, d: 1.15, face: 0, bays: [-0.6, 0.6], along: [1, 0] },
 };
 /** 회의실 지역 좌표: 셸 단말 함(뒤 벽 오른쪽, 셸 작업 자리 z −4.75 앞 — 앞 = +z, 기본 카메라에서 앞면이 보임). w = x 방향 폭, d = z 방향 깊이. 바퀴 로봇이 와서 점등 */
 export const MEET_FX = {
   term: { x: 5.05, z: -5.6, w: 1.3, d: 0.65, h: 1.35, units: 3, y0: 0.28, step: 0.22, screenY: 1.0, screenH: 0.42, screenW: 0.95 }, // 앞면: 장치 판 y0+i·step · 화면
+  dock: { x: 7.35, z: -3.3, front: false, w: 2.6, d: 1.15, face: Math.PI / 2, bays: [-0.6, 0.6], along: [0, 1] }, // 로봇 충전소(오른쪽 벽, 단말 함 곁 — 코 = +x)
 };
 
 /** 특별 상호작용 범주 → 시설 */
@@ -339,6 +342,40 @@ export function deskMonitorPose(seat, deskTop, depth, H, tilt = DESK_MON.TILT) {
   const r = { x: -fz, y: 0, z: fx };
   const c = { x: base.x + u.x * H / 2, y: base.y + u.y * H / 2, z: base.z + u.z * H / 2 };
   return { base, c, top: base.y + H * ct, n, u, r, yaw: face + Math.PI, pitch: -tilt };
+}
+/**
+ * 회의실 자리 모니터: 탁자 가운데에서 자기 쪽으로 OFF 만큼(맞은편 화면과 등을 맞대 겹치지 않게), 크기 K 배(탁자를 함께 씀).
+ * deskMonitorPose 의 depth 로 바꾸면 off = depth/2 − INSET = −OFF.
+ */
+export const MEET_MON = { OFF: 0.35, K: 0.8 };
+/** 자리 종류 → deskMonitorPose 의 depth(팀장 0.9 · 회의실 음수 = 자기 쪽 · 그 밖 0.7) */
+export function monitorDepth(seat) {
+  if (!seat) return 0.7;
+  if (seat.kind === 'lead') return 0.9;
+  if (seat.kind === 'meet') return 2 * (DESK_MON.INSET - MEET_MON.OFF);
+  return 0.7;
+}
+/** 자리 종류 → 화면 크기 배율 */
+export function monitorScale(seat) { return seat && seat.kind === 'meet' ? MEET_MON.K : 1; }
+/**
+ * 회의 탁자 위 소품(순수, 탁자 지역 좌표 — 가운데 0,0 · 긴 쪽 x · 앞 = +z). 자리 12 개(뒤 6 · 앞 6)마다 노트북(바닥판 + 선 화면)과
+ * 자리 번호 시드로 고른 서류·머그·메모장, 가운데 줄엔 서류 더미·물병·펜꽂이·회의용 스피커. 빈 탁자로 보이지 않게.
+ * 반환 [{k, x, z, s(자리 쪽 부호 −1 뒤 · +1 앞 · 0 가운데)}]
+ */
+export function meetTableProps() {
+  const out = [];
+  for (let j = 0; j < 12; j++) {
+    const side = j < 6 ? -1 : 1, x = MEET_SEAT_X[j % 6];
+    out.push({ k: 'laptop', x, z: side * 0.36, s: side });
+    const r = (j * 7 + 3) % 5; // 결정적 변화
+    if (r === 0 || r === 3) out.push({ k: 'mug', x: x + 0.55, z: side * 0.42, s: side });
+    if (r === 1 || r === 3) out.push({ k: 'paper', x: x - 0.58, z: side * 0.38, s: side });
+    if (r === 2) out.push({ k: 'pad', x: x - 0.56, z: side * 0.4, s: side });
+  }
+  for (const x of [-3.6, 0, 3.6]) out.push({ k: 'stack', x, z: 0, s: 0 });
+  for (const x of [-1.8, 1.8]) out.push({ k: 'bottle', x, z: 0, s: 0 });
+  out.push({ k: 'pens', x: -5.1, z: 0, s: 0 }, { k: 'speaker', x: 5.1, z: 0, s: 0 });
+  return out;
 }
 /** 모니터를 펼칠지: 그 노드의 홀로그램 항목이 보이고(장부) 캐릭터가 자기 책상에 서 있을 때 */
 export function monitorWanted(hasEntry, atDesk, gone = false) { return !gone && !!hasEntry && !!atDesk; }

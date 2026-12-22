@@ -329,13 +329,14 @@ export function createOverviewMock({ projects = 3, mainsPerProject = [2, 1, 1], 
 export function demoLimits(kind = 'demo', nowMs = Date.now()) {
   const H = 3600 * 1000;
   const mk = (pct, inMs, src = 'statusline', capAgo = 12 * 60000) => ({ pct, resetsAt: new Date(nowMs + inMs).toISOString(), resetsInSec: Math.round(inMs / 1000), source: src, capturedAt: new Date(nowMs - capAgo).toISOString(), expired: inMs <= 0 });
-  const wrap = (five, seven, capAgo) => ({ ok: true, source: 'statusline', capturedAt: new Date(nowMs - capAgo).toISOString(), ageSec: Math.round(capAgo / 1000), stale: capAgo > 600000, five_hour: five, seven_day: seven, plan: 'max' });
+  const wrap = (five, seven, capAgo, fable = null) => ({ ok: true, source: 'statusline', capturedAt: new Date(nowMs - capAgo).toISOString(), ageSec: Math.round(capAgo / 1000), stale: capAgo > 600000, five_hour: five, seven_day: seven, seven_day_fable: fable, plan: 'max' });
   switch (kind) {
     case 'ok': return wrap(mk(7, 3 * H + 12 * 60000, 'statusline', 40000), mk(19, 22 * H, 'statusline', 40000), 40000);
     case 'warn': return wrap(mk(70, 50 * 60000, 'statusline', 60000), mk(69.9, 4 * 24 * H, 'statusline', 60000), 60000);
     case 'danger': return wrap(mk(90, 2 * H, 'oauth', 90000), mk(89.9, 30 * H, 'oauth', 90000), 90000);
     case 'expired': return wrap(mk(85, -60000, 'statusline', 20 * 60000), mk(41, 3 * 24 * H, 'statusline', 20 * 60000), 20 * 60000);
     case 'none': return { ok: true, source: null, five_hour: null, seven_day: null, disabled: true };
-    default: return wrap(mk(72, 2 * H + 40 * 60000), mk(93, 2 * 24 * H + 5 * H), 12 * 60000);
+    case 'fable': return wrap(mk(7, 3 * H, 'oauth', 40000), mk(80, 18 * H, 'oauth', 40000), 40000, mk(36, 18 * H, 'oauth', 40000));
+    default: return wrap(mk(72, 2 * H + 40 * 60000), mk(93, 2 * 24 * H + 5 * H), 12 * 60000, mk(41, 2 * 24 * H + 5 * H, 'oauth'));
   }
 }

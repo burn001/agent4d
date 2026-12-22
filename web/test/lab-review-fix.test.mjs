@@ -1,5 +1,5 @@
 // node --test "web/test/lab-review-fix.test.mjs"   복셀 연구소 4건 통합(3e2763f) 뒤 리뷰 6건 수리 확인
-// (1) 반지름 보간 중 케이블 끝 = 기자재 보간 자리 · (2) 경보 판 쐐기 조각이 쐐기 밖으로 넘치지 않음 · (3) 2D 경보·장부 캐시가 연구동(계획·pid)마다
+// (1) 반지름 보간 중 케이블 끝 = 기자재 보간 자리 · (2) 경보 판 쐐기 조각이 쐐기 밖으로 넘치지 않음
 // (4) labMarks·cableSegs 버퍼 재사용 · (5) 책상 없는 주인 여럿 '+n' 흩기 · (6) 간판 비킴은 LabView 만(복셀 오피스 전체 보기 회귀 없음)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { radialLerp, cableSegs, cableSegsInto, labMarks, LAB_MARKS } from '../lab/lab-marks-core.mjs';
 import { alarmPlateTiles, ALARM_TILE_MAX } from '../lab/lab-platform-core.mjs';
-import { alarm2D } from '../flat/lab2d-platform.js';
 import { polar, thetaOf, dTheta } from '../lab/lab-const.mjs';
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,22 +47,6 @@ test('(2) 경보 판 조각: 대각선 구역 포함 모든 꼭짓점이 쐐기 
   const rIn = 2.5, rOut = 8, rm = (rIn + rOut) / 2, side = Math.min(90 * (Math.PI / 180) * rm, rOut - rIn) * 0.9, c = polar(0, 0, rm, 45);
   assert.ok(Math.hypot(c.x + side / 2, c.z + side / 2) > rOut, '예전 판은 넘침(시험 전제)');
   assert.ok(src('lab/lab-platform-core.mjs').includes('alarmPlateTiles(P.rIn, P.rOut, s.th0, s.th1, _tiles)'), '3D 가 조각 판을 씀');
-});
-
-test('(3) 2D 경보 캐시: 연구동(계획)마다 한 칸 — 번갈아 불러도 다시 훑지 않음', () => {
-  const view = {};
-  const mk = (k) => ({ sectors: [{ key: k, cells: [{ key: k + '/a' }, { key: k + '/b' }] }], rim: new Map() });
-  const P1 = mk('s1'), P2 = mk('s2');
-  let gets = 0;
-  const items = { get: (id) => { gets++; return id === 's1/a' ? { x: 'delete', xAt: 1000 } : null; } };
-  const r1 = alarm2D(view, P1, items, 1, 2000), r2 = alarm2D(view, P2, items, 1, 2000);
-  assert.ok(r1.set.has('s1') && !r2.set.size);
-  const g0 = gets;
-  for (let i = 0; i < 20; i++) { assert.equal(alarm2D(view, P1, items, 1, 2000 + i), r1); assert.equal(alarm2D(view, P2, items, 1, 2000 + i), r2); }
-  assert.equal(gets, g0, '캐시 적중(전체 스캔 반복 없음)');
-  alarm2D(view, P1, items, 2, 2000); // 장부 version 이 바뀌면 다시
-  assert.ok(gets > g0);
-  assert.match(src('flat/lab2d-platform.js'), /let P = _itemsCache\.get\(book\);[\s\S]*?P\.get\(pid\)/, '장부 항목 캐시도 pid 별');
 });
 
 test('(4) 버퍼 재사용: labMarks(out) · cableSegs(out) 가 같은 객체를 다시 씀', () => {

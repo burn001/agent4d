@@ -31,7 +31,7 @@ Open the printed link in your browser. To let Claude Code open it for you ("open
 - **Replay** past or running sessions at 0.5×–32×, with idle gaps compressed.
 - **Local and read-only.** It only reads the transcripts Claude Code already writes; nothing is uploaded unless you turn on the optional remote link.
 - **Almost no dependencies.** The server and CLI use only Node built-in modules.
-- **Four views** — Flow, Planet, Voxel Office and Voxel Lab — each in 3D or a lighter 2D mode for slow machines.
+- **Five views** — Flow, Planet, Voxel Office, Voxel Lab and Poly Studio — in 3D; Flow and Planet also have a lighter 2D mode for slow machines.
 
 > **Unofficial project.** Agent4D is an independent tool. Anthropic did not make it, does not endorse it and does not support it. "Claude" and "Claude Code" are trademarks of Anthropic, PBC, used here only to say what this tool works with.
 
@@ -69,6 +69,14 @@ A round lab building: the files being worked on sit on a central platform, backg
 |---|---|---|
 | ![Voxel Lab, live loop: edits and a new file printed on the central platform](docs/media/lab.gif) | ![One session, Voxel Lab, dark — rigs on the ring, the main agent on the bridge](docs/screenshots/lab-dark.png) | ![All projects, Voxel Lab, light — one lab per project, idle ones domed](docs/screenshots/lab-light.png) |
 
+### Poly Studio
+
+The Voxel Office with a different crew: every agent is an animal villager, one of 25 species with its own build, gait, outfit and habits. They walk to the bookshelf to read, bring papers to the lead when they finish, chat while idle and pat a coworker who just hit an error. Prefer people? Pick ⚙ → Poly Studio → `Staff: people` (or add `&cast=people`). In the dark theme each occupied desk has its own lamp. Open it from the view menu or with `&view=studio`.
+
+| Animals, dark | People, light |
+|---|---|
+| ![One session, Poly Studio, dark — animal villagers at lamp-lit desks](docs/screenshots/studio-dark.png) | ![One session, Poly Studio, light — people staff](docs/screenshots/studio-light.png) |
+
 | You, as a console next to the main agent | Work targets under the Planet view | 2D mode for slow machines |
 |---|---|---|
 | ![The user console and its detail card: a question waiting for you, recent messages, the last final answer](docs/screenshots/user-console-dark.png) | ![Edits, a new file and a push on the work-target floor](docs/screenshots/work-targets-planet-dark.png) | ![Flow view in 2D](docs/screenshots/flow-2d-dark.png) |
@@ -102,7 +110,7 @@ _All screenshots and loops use the built-in mock data (`?mock=1&lang=en`). Proje
 
 The server tails the transcripts that Claude Code already writes under `~/.claude/projects/` (and background task output files) and streams a summarized event feed to the browser over Server-Sent Events. It never writes to those files.
 
-- **Four views.** **Flow** (default: hexagon nodes, curved beams, packets moving along them), **Planet** (the main agent as a mechanical planet, subagents as eight kinds of worlds such as gas giants, lava, ice, ringed, binary and comet planets, every node circled by its own orbits and moons that speed up while it works, tool holograms projected from the orbit ring, and each project drawn as a round orbital system), **Voxel Office** (agents as office workers at desks, shelves and terminals; you can also look through the main agent's eyes) and **Voxel Lab** (a round lab building: the work targets on a central platform, background jobs as lab rigs on the ring around it, subagents at horseshoe desks facing the platform and the main agent on a raised bridge). Each view has a **3D** mode and a lighter **2D** mode for slow machines. 2D is picked automatically when WebGL is missing.
+- **Five views.** **Flow** (default: hexagon nodes, curved beams, packets moving along them), **Planet** (the main agent as a mechanical planet, subagents as eight kinds of worlds such as gas giants, lava, ice, ringed, binary and comet planets, every node circled by its own orbits and moons that speed up while it works, tool holograms projected from the orbit ring, and each project drawn as a round orbital system), **Voxel Office** (agents as office workers at desks, shelves and terminals; you can also look through the main agent's eyes), **Voxel Lab** (a round lab building: the work targets on a central platform, background jobs as lab rigs on the ring around it, subagents at horseshoe desks facing the platform and the main agent on a raised bridge) and **Poly Studio** (the same office staffed by animal villagers of 25 species, or by little office people). Every view is in **3D**; Flow and Planet also have a lighter **2D** mode for slow machines, which is picked automatically when WebGL is missing.
 - **All projects, or just one.** The start screen shows every active Claude Code session on this machine, one island (or building) per project, with an automatic camera tour. Narrow it to one project or one session from the side panel.
 - **You, in the scene.** Each main agent has a small **user console** (Flow: a terminal above the island; Planet: a ground station; Voxel Office: the client screen on the office wall). It always shows the first words of your last message and where things stand ("Main working · 2m", "Answered 5m ago", "Question for you · 3 options"). A gold beam carries each message to the main agent and the answer flies back. Hover it for a summary, click it for a card with your recent messages, a pending question and the last final answer. When you send a prompt, the camera moves to the main agent that receives it (⚙ **Follow my prompts**, on by default; skipped while you steer the camera).
 - **Live tool activity.** Panels next to each node show the current tool (shell, read, edit, search, web, agent, skill…) and a one-line summary. A collapsible side panel shows a live text feed.
@@ -329,7 +337,7 @@ The link needs the view token. Run `node bin/agent4d.mjs url` and open that link
 Use `start --port 7790` (or set `port` in the config). `status` shows what `agent4d` itself is running; `stop` stops it.
 
 **3D is blank, black or very slow.**
-Switch to 2D with the 3D/2D button in the top bar (or add `&dim=2d` to the link). three.js is loaded from the jsDelivr CDN; on networks that block it, only 2D works.
+Switch to 2D with the 3D/2D button in the top bar (or add `&dim=2d` to the link). 2D is available for Flow and Planet; Voxel Office, Voxel Lab and Poly Studio are 3D only. three.js is loaded from the jsDelivr CDN; on networks that block it, only 2D works.
 
 **No music.**
 The MP3 files are not in the repository; see [Background music](#background-music). Browsers also block audio until you interact with the page, so click once after turning sound on.
@@ -362,6 +370,7 @@ Most code comments are in Korean. Bug reports and pull requests are welcome; ple
 - The **Flow** view's visual language (deep navy space, hexagon nodes, tapered curved beams, comet-like packets, speech bubbles) is inspired by [patoles/agent-flow](https://github.com/patoles/agent-flow) (Apache-2.0). This project is not affiliated with it.
 - [three.js](https://threejs.org/) r170 (MIT), loaded at runtime from the jsDelivr CDN with Subresource Integrity hashes. The 2D mode does not load it.
 - Background music is generated by the scripts in `music/` with [numpy](https://numpy.org/) and encoded with [lameenc](https://github.com/chrisstaite/lameenc). Three tracks (lofi, jazz, city) are arrangements derived from the author's earlier project; the rest are original.
+- Poly Studio's people staff are [Mini Characters 1](https://kenney.nl/assets/mini-characters-1) by [Kenney](https://www.kenney.nl) (CC0), in `web/assets/people/`.
 - Remote access uses [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) (`cloudflared`) and [Cloudflare Workers](https://workers.cloudflare.com/) with KV.
 
 ## License

@@ -4,7 +4,7 @@
 // 그리기 = VoxelView 동적 묶음(dLit·dGlow)에 상자만 넣는다(그리기 호출 추가 0). 먼 전체 보기 = 몸통 한두 상자.
 import * as THREE from 'three';
 import { BotBook, BOT, botSpeedK } from './vx-bot-core.mjs';
-import { botStart, deskOf, botRack, makeBotEnv, BotPending, roverObstacles, botRelayout } from './vx-bot-place.mjs';
+import { botStart, deskOf, botRack, makeBotEnv, BotPending, roverObstacles, botRelayout, dockBays } from './vx-bot-place.mjs';
 import { botNavClock } from './nav-core.mjs';
 import { partBox, DESK_TOP } from './props.js';
 
@@ -26,7 +26,7 @@ export class VxBots {
   }
   get stats() { return { ...this.book.stats }; }
   /** 직원 쪽 장애(밀리지 않는 몸·우선 표시) — separate·botYield 에 넘김 */
-  obstacles(now) { return roverObstacles(this.book, this._obs || (this._obs = []), now); }
+  obstacles(now) { return roverObstacles(this.book, this._obs || (this._obs = []), now, this._bays); } // 세워 둔 로봇도 몸
   clear() { this.book.clear(); this.pend.clear(); }
   dropNode(id) { this.book.dropNode(id, this.view._now || 0); this.pend.dropNode(id); }
   endAll(id) { this.book.endAll(id, this.view._now || 0); this.pend.dropNode(id); }
@@ -52,6 +52,7 @@ export class VxBots {
     this.pend.step(this.book, v, now);
     this._env.beginFrame(now);
     this.book.step(now, dt, botSpeedK(v.ts), this._env);
+    this._bays = dockBays(v.rooms, this.book, this._bays || []); // 충전소 칸(세워 둔 로봇·충전 불빛)
     // 시설 활동: 탐색 드론이 서류함 앞이면 서랍이 열림(props.js act.files)
     this._rackAt.clear();
     for (const b of this.book.bots.values()) {
@@ -92,6 +93,23 @@ export class VxBots {
         const rr = 0.15 + q * 0.3;
         for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; G.box(b.p.x + Math.cos(a) * rr, DESK_TOP + 0.03, b.p.z + Math.sin(a) * rr, 0.05, 0.015, 0.05, c); }
       }
+      n++;
+    }
+    // 충전소: 칸마다 충전 불빛 + 출동하지 않은 로봇은 세워 둠(코를 충전 판에)
+    if (this._bays) for (const e of this._bays) {
+      if (e.room.past) continue; // 지난 메인 날개(불 꺼짐)는 그리지 않음
+      const d = e.dock, bay = e.bay, fx = d.face.x, fz = d.face.z;
+      const fo = 0.12 + d.d / 2 - 0.09, lx = bay.x + fx * fo, lz = bay.z + fz * fo; // 충전 판 위(세운 로봇 머리에 가리지 않게)
+      const away = !e.parked && e.bot && e.bot.state !== 'land' && e.bot.state !== 'launch';
+      const pulse = red ? 0.8 : 0.55 + 0.45 * Math.sin(now * 2.2 + bay.i * 1.7);
+      const c = this._c2.copy(away ? pal.ledOff : tok.ok).multiplyScalar(away ? 1 : pulse);
+      L.box(lx, 0.9, lz, 0.2, 0.06, 0.2, pal.metalDark); G.box(lx, 0.99, lz, 0.14, 0.12, 0.14, c); // 칸 충전 등(초록 = 충전 중, 꺼짐 = 출동 중)
+      if (away) for (const sd of [-1, 1]) G.box(bay.x + d.along.x * sd * 0.47, 0.062, bay.z + d.along.z * sd * 0.47, Math.abs(d.along.x) * 0.05 + Math.abs(fx) * 0.85 + 0.01, 0.012, Math.abs(d.along.z) * 0.05 + Math.abs(fz) * 0.85 + 0.01, this._c.copy(tok.ok).multiplyScalar(0.35 + 0.3 * pulse)); // 빈 칸 = 칸 줄이 옅게 빛남(돌아올 자리)
+      if (!e.parked) continue;
+      const pk = this._park || (this._park = { p: { x: 0, y: 0, z: 0 }, yaw: 0, state: 'park', key: 'dock', waiting: false, _reach: null, errAt: -Infinity, workT0: null });
+      pk.p.x = bay.x; pk.p.z = bay.z; pk.yaw = bay.yaw;
+      if (far) { L.box(bay.x, 0.15, bay.z, 0.45, 0.2, 0.45, pal.forklift); continue; }
+      this._rover(L, G, pal, tok, pk, now, tok.ok, this._c.copy(tok.ok).multiplyScalar(pulse * 0.7), 1, red);
       n++;
     }
     // 서버랙 점등(바퀴 로봇이 작업 중인 방)

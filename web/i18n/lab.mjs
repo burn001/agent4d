@@ -4,7 +4,6 @@
 export default {
   en: {
     // ── 리드 ──
-    'lab.platform.empty': 'No work targets yet',
     'lab.bridge': 'Bridge',
 
     // ── 플랫폼(작업 대상 층) ──
@@ -59,7 +58,6 @@ export default {
   },
   ko: {
     // ── 리드 ──
-    'lab.platform.empty': '아직 작업 대상이 없습니다',
     'lab.bridge': '브리지',
 
     // ── 플랫폼(작업 대상 층) ──

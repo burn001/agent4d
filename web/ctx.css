@@ -1,4 +1,4 @@
-/* 컨텍스트 사용률 게이지 (신호 열화 은 2026-10-30 폐지 → 에이전트 과열). 색 규칙은 한도 게이지와 같다(70%↑ --warn, 90%↑ --error) */
+/* 컨텍스트 사용률 게이지 (신호 열화 은 2026-10-30 폐지 → 에이전트 과열). 숫자·막대는 자동 압축 기준 대비 %, 색은 과열 단계(70%↑ --warn, 90%↑ --error — 같은 축) */
 .ctxg { position: relative; display: inline-flex; align-items: center; flex: none; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .ctxg[hidden] { display: none !important; }
 .ctxg-pill {
@@ -33,6 +33,7 @@
 .ctxg-stages { margin: 0 0 6px; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 11.5px; }
 .ctxg-stages b { display: inline-block; min-width: 2.6em; color: var(--muted); font-weight: 600; }
 .ctxg-stages li.cur { color: var(--text); font-weight: 650; }
+.ctxg-stages small { color: var(--muted); font-size: 10.5px; font-weight: 450; }
 .ctxg-note { margin: 0; padding-top: 6px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; line-height: 1.45; }
 
 /* 실시간 일시정지 버튼(app.js 가 만듦). 재생 막대의 ⏸/▶ 와 구분: 상단 바, "실시간" 라벨 */
@@ -54,7 +55,7 @@
 #ctx-tip b.lv-danger { color: var(--error); }
 #ctx-tip small { color: var(--muted); font-size: 11px; }
 
-/* 상단 바가 넘치지 않게: 1600px 미만은 짧은 표기 */
+/* 상단 바가 넘치지 않게: 1920px 미만은 'ctx 90%', 1600px 미만은 '90%' 만(숫자는 어느 폭이든 자동 압축 기준 대비 %) */
 @media (max-width: 1919px) {
   .ctxg-who, .ctxg-name { display: none; }
   .ctxg-pill::before { content: "ctx"; color: var(--muted); font-size: 11px; }

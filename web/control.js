@@ -7,6 +7,7 @@
 // 문구는 이 모듈 안 작은 표(영·한) — 공용 i18n 사전은 건드리지 않는다.
 import { applyControl, autoName, cleanName, snapshotStore, restoreStore } from './control-core.mjs';
 import { lang } from './i18n.mjs';
+import { isNewBuild } from './autoreload-core.mjs';
 
 const K_ID = 'ccviz.ctl.id', K_NAME = 'ccviz.ctl.name', K_ACCEPT = 'ccviz.ctl.accept', K_TAB = 'ccviz.ctl.tab';
 const KEEP = [K_ID, K_NAME, K_ACCEPT];
@@ -28,9 +29,9 @@ const ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* �
 const rnd = (n) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 
 /**
- * @param {{hooks:object, relApi:(p:string,q?:object)=>string, getState:()=>object, live:boolean, onIdChange?:()=>void}} o
+ * @param {{hooks:object, relApi:(p:string,q?:object)=>string, getState:()=>object, live:boolean, onIdChange?:()=>void, onNewBuild?:(build:string)=>void}} o
  */
-export function mountControl({ hooks, relApi, getState, live, onIdChange = null }) {
+export function mountControl({ hooks, relApi, getState, live, onIdChange = null, onNewBuild = null }) {
   let base = lsGet(K_ID);
   if (!base || !/^[a-z0-9]{4,16}$/.test(base)) { base = rnd(6); lsSet(K_ID, base); }
   let tab = ssGet(K_TAB);
@@ -90,12 +91,23 @@ export function mountControl({ hooks, relApi, getState, live, onIdChange = null 
     await post({ cmdId: msg.id, ok: !!r.ok, error: r.ok ? undefined : r.error, detail: r.detail || undefined, pendingGesture: r.pendingGesture || undefined });
     if (r.ok && typeof r.after === 'function') setTimeout(r.after, 50); // 새로고침·언어처럼 페이지를 떠나는 것은 답한 뒤
   }
+  // 웹 빌드 지문: 처음 받은 값 = 이 페이지의 빌드. 다른 값(서버 재기동 뒤 다시 연결·ctl-build 알림)이면 새 빌드
+  let build0 = null, buildNew = null;
+  function sawBuild(b) {
+    if (typeof b !== 'string' || !b) return;
+    if (!build0) { build0 = b; return; }
+    if (isNewBuild(build0, b) && b !== buildNew) { buildNew = b; if (onNewBuild) onNewBuild(b); }
+  }
   function onHello(e) {
-    try { const d = JSON.parse(e.data); if (d && d.id === id) reportState(); } catch (err) { /* 무시 */ }
+    try { const d = JSON.parse(e.data); if (d) sawBuild(d.build); if (d && d.id === id) reportState(); } catch (err) { /* 무시 */ }
+  }
+  function onBuild(e) {
+    try { const d = JSON.parse(e.data); if (d) sawBuild(d.build); } catch (err) { /* 무시 */ }
   }
   function listen(src) {
     src.addEventListener('control', onControl);
     src.addEventListener('ctl-hello', onHello);
+    src.addEventListener('ctl-build', onBuild);
   }
   function closeFallback() { clearTimeout(fbTimer); fbTimer = 0; if (fallback) { fallback.close(); fallback = null; } }
   function openFallback() {

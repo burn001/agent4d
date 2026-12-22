@@ -95,7 +95,7 @@ test('auto(비권장): statusLine 값이 신선하면 그 값, 수집기 값이 
   assert.equal(c2.poller, null);
   await c2.get();
   assert.equal(f2.calls.length, 0);
-  assert.deepEqual(await mk({ source: 'off' }).get(), { ok: true, source: null, five_hour: null, seven_day: null, disabled: true });
+  assert.deepEqual(await mk({ source: 'off' }).get(), { ok: true, source: null, five_hour: null, seven_day: null, seven_day_fable: null, disabled: true });
   fs.rmSync(path.join(home, 'ratelimits.json'), { force: true });
 });
 
@@ -422,4 +422,64 @@ test('demo: 고정 값(72%·93%, 12분 전 → stale)', async () => {
   assert.equal(L.seven_day.pct, 93);
   assert.equal(L.stale, true);
   assert.ok(L.ageSec >= 700);
+});
+
+// Fable 주간 한도: 응답 limits[] 의 weekly_scoped + scope.model 'Fable'
+const fableBody = (pct = 36) => JSON.stringify({
+  five_hour: null,
+  seven_day: { utilization: 80, resets_at: '2026-11-20T15:59:58.348812+00:00' },
+  seven_day_opus: null, seven_day_sonnet: null,
+  limits: [
+    { kind: 'weekly_all', group: 'weekly', percent: 80, resets_at: '2026-11-20T15:59:58.348812+00:00', scope: null, is_active: true },
+    { kind: 'weekly_scoped', group: 'weekly', percent: pct, resets_at: '2026-11-20T16:00:00.348943+00:00', scope: { model: { id: null, display_name: 'Fable' }, surface: null }, is_active: false },
+  ],
+});
+
+test('§160 Fable 주간: limits[] 에서 파싱, 없으면 null, 기존 두 창은 그대로', () => {
+  const now = Date.parse('2026-11-19T22:00:00Z');
+  const v = parseUsageBody(fableBody(), now);
+  assert.deepEqual(v.seven_day_fable, { pct: 36, resetsAt: '2026-11-20T16:00:00.348Z', estimated: false });
+  assert.equal(v.seven_day.pct, 80);
+  assert.equal(v.five_hour, null);
+  // 다른 모델·다른 kind 는 무시
+  const other = JSON.parse(fableBody());
+  other.limits[1].scope.model.display_name = 'Opus';
+  assert.equal(parseUsageBody(JSON.stringify(other), now).seven_day_fable, null);
+  assert.equal(parseUsageBody(usageBody(), now).seven_day_fable, null, 'limits 배열이 없으면 null');
+  // Fable 만 있고 두 창이 없으면 여전히 shape 오류(기존 동작)
+  assert.equal(parseUsageBody(JSON.stringify({ five_hour: null, seven_day: null, limits: JSON.parse(fableBody()).limits }), now).error.kind, 'shape');
+  // 직접 칸이 생기면 그것 우선
+  assert.equal(parseUsageBody(JSON.stringify({ ...JSON.parse(fableBody()), seven_day_fable: { utilization: 50, resets_at: null } }), now).seven_day_fable.pct, 50);
+  assert.equal(parseOauthUsage(fableBody()).seven_day_fable.pct, 36);
+
+  const oa = { capturedAt: new Date(now).toISOString(), ...v };
+  const L = mergeLimits({ oa, nowMs: now });
+  assert.equal(L.seven_day_fable.pct, 36);
+  assert.equal(L.seven_day_fable.source, 'oauth');
+  assert.equal(L.seven_day_fable.resetsInSec, 18 * 3600);
+  assert.equal(L.source, 'oauth');
+  // statusLine 만 있으면 Fable 없음, 출처·나이는 두 창 기준 그대로
+  const sl = { capturedAt: '2026-11-19T21:58:00Z', five_hour: { pct: 30, resetsAt: 1792742400 }, seven_day: { pct: 40, resetsAt: 1792742400 } };
+  assert.equal(mergeLimits({ sl, nowMs: now }).seven_day_fable, null);
+  const mix = mergeLimits({ sl, oa: { capturedAt: '2026-11-19T21:00:00Z', five_hour: null, seven_day: null, seven_day_fable: v.seven_day_fable }, nowMs: now });
+  assert.equal(mix.source, 'statusline', 'Fable 은 출처 계산에 넣지 않는다');
+  assert.equal(mix.ageSec, 120);
+  assert.equal(mix.seven_day_fable.pct, 36);
+});
+
+test('§160 Fable 주간: 수집기 → /limits 모양 · CLI 한 줄', async () => {
+  writeCred();
+  const f = fakeFetch([{ status: 200, body: fableBody(36) }]);
+  const c = mk({ source: 'oauth', fetchImpl: f });
+  const L = await c.get();
+  assert.equal(L.seven_day_fable.pct, 36);
+  assert.equal(L.seven_day.pct, 80);
+  assert.equal(f.calls.length, 1);
+  const off = await mk({ source: 'off' }).get();
+  assert.equal(off.seven_day_fable, null);
+  const demo = mk({ demo: true }).current();
+  assert.equal(demo.seven_day_fable.pct, 41);
+  const { textLine } = await import('../../bin/limits.mjs');
+  assert.match(textLine(L), /Fable 7d 36%/);
+  assert.doesNotMatch(textLine({ ...L, seven_day_fable: null }), /Fable/);
 });

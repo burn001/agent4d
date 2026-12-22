@@ -141,10 +141,13 @@ function attachMem(write, mem) {
  * 3차: /events?scope=all&since=<hseq>. hub 는 OverviewHub. 기본 구독자만(비활성 세션은 장면에 싣지 않는다)
  * snapshot(전체 보기 형식) → ev(id = hseq) · projects · limits · mem · 15초 ping
  */
+/** 전체 보기 SSE 가 첫 스냅숏 전에 허브의 첫 계산을 기다리는 최대 시간 */
+export const OVERVIEW_FIRST_MS = 1500;
+
 export async function handleOverviewEvents(req, res, url, hub, opts = {}) {
   const sinceRaw = url.searchParams.get('since') ?? req.headers['last-event-id'];
   const since = sinceRaw != null && sinceRaw !== '' ? Number(sinceRaw) : NaN;
-  await hub.wake();
+  await hub.wake({ budgetMs: opts.firstMs ?? OVERVIEW_FIRST_MS }); // 첫 화면을 큰 세션 읽기에 막히지 않게(나머지는 node-add 로)
   req.socket.setNoDelay?.(true);
   req.socket.setTimeout?.(0);
   res.writeHead(200, sseHeaders(opts.headers));

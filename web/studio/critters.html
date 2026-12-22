@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>동물 마을 캐릭터 시안</title>
+<meta name="claude:search" content="귀여운 동물 캐릭터 25종을 3D로 보는 시안. 고양이, 강아지, 토끼, 곰, 판다, 여우, 펭귄, 코끼리 같은 동물이 옷과 모자, 리본, 방울 같은 장신구를 걸치고 사무실에 모여 단체 사진을 찍거나 책상에서 일하고 돌아다닌다. 동물마다 몸 비율과 걸음새가 다르다. 한 동물을 골라 옷차림 다섯 벌을 비교하고 옷을 갈아입힐 수 있다. 캐릭터 갤러리, 동물 아바타 미리보기와 비슷하다.">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js": "sha384-GY5FqjttLCFRt/McQbyaVdCk2O1IQtOeX8Py6NfD89BIAsIyJFRl4UgSXrk2vXAk",
+    "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP"
+  }
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gothic+A1:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 동네 게시판 — 다정하고 짧게, 동물 이름이 주인공
+   IDEA: 동물 주민들이 일하는 아늑한 사무실. 오른쪽은 주민 명부(종 단추 + 옷차림 카드)
+   PICTURE: 화면 대부분 = 3D 사무실(실제 캐릭터가 움직임)
+   COLOUR and TYPE: 크림색 벽 + 마루, 흰 명부, 귤색 강조 하나 / 제목 Jua, 본문 Gothic A1
+   LAYOUT: 넓으면 사무실 | 명부(340px), 좁으면 사무실 위 · 명부 아래 */
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#141a24);--ink:light-dark(#2a2622,#ece8e2);--mut:light-dark(#6f675e,#a39c92);--line:light-dark(#ece4d8,#2b3342);--acc:#f08a3c;--acc2:light-dark(#fff1e4,#3a2a1e);--chip:light-dark(#f6f1e8,#1d2533)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Gothic A1',system-ui,'Malgun Gothic',sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#stage{position:relative;height:100vh}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:14px}
+.over{position:absolute;left:16px;top:14px;right:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
+.over h1{margin:0 auto 0 0;font:400 28px/1.1 Jua,'Gothic A1',sans-serif;color:#2a2622;text-wrap:balance}
+:root[data-theme=dark] .over h1{color:#ece8e2}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .over h1{color:#ece8e2}}
+.seg{display:inline-flex;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:3px;pointer-events:auto;backdrop-filter:blur(6px)}
+.seg button{border:0;background:none;color:var(--ink);font:inherit;font-size:14px;padding:0 14px;min-height:38px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;font-weight:600}
+#stat{position:absolute;left:16px;bottom:12px;font-size:12px;color:#5f6b55;pointer-events:none}
+.tag{position:absolute;transform:translate(-50%,-100%);font:400 14px/1 Jua,sans-serif;color:#2a2622;background:#fffdf8e6;border-radius:999px;padding:4px 9px 3px;pointer-events:none;white-space:nowrap;box-shadow:0 1px 3px #0002}
+aside{height:100vh;overflow-y:auto;border-left:1px solid var(--line);padding:18px 18px 28px;background:var(--bg)}
+aside h2{font:400 18px/1.2 Jua,sans-serif;margin:20px 0 8px}
+aside p{margin:0 0 8px;color:var(--mut);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:0 12px;min-height:36px;cursor:pointer}
+.chips button[aria-pressed=true]{border-color:var(--acc);background:var(--acc2);font-weight:600}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--chip)}
+.card b{font:400 20px/1.2 Jua,sans-serif}
+.card dl{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;margin:8px 0 0;font-size:14px}
+.card dt{color:var(--mut)}.card dd{margin:0}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.acts button{font:inherit;font-size:14px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer}
+.acts button.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+select{font:inherit;font-size:16px;width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--ink);padding:0 8px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 40px;align-items:center;gap:10px;min-height:40px;font-size:14px}
+.row output{font-size:13px;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.tog{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px}.tog input{width:20px;height:20px;accent-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (max-width:760px){
+  body{display:block;overflow:auto}
+  #stage{height:58vh;position:sticky;top:0;z-index:1}
+  aside{height:auto;border-left:0;border-top:1px solid var(--line)}
+  .over h1{font-size:22px;width:100%}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wait">사무실을 꾸미는 중…</div>
+  <div class="over">
+    <h1>동물 마을</h1>
+    <div class="seg" id="mode" role="group" aria-label="장면">
+      <button data-v="plaza" aria-pressed="true">모두 모여</button><button data-v="work" aria-pressed="false">근무</button><button data-v="stroll" aria-pressed="false">돌아다니기</button><button data-v="parade" aria-pressed="false">행진</button><button data-v="closet" aria-pressed="false">옷장</button>
+    </div>
+  </div>
+  <div id="stat"></div>
+</div>
+<aside>
+  <h2 style="margin-top:0">주민</h2>
+  <p>동물을 고르면 옷장에서 그 동물의 옷차림 다섯 벌을 봅니다.</p>
+  <div class="chips" id="species"></div>
+  <h2>고른 주민</h2>
+  <div class="card" id="card"></div>
+  <div class="acts">
+    <button class="main" id="dress">옷 갈아입히기</button>
+    <button id="shuffle">다른 주민들</button>
+  </div>
+  <h2>보기</h2>
+  <div class="row"><label for="mood">기분</label><input id="mood" type="range" min="-1" max="1" step="0.05" value="0.4"><output id="moodV">0.40</output></div>
+  <label class="tog"><input type="checkbox" id="tags" checked> 이름표</label>
+</aside>
+<script type="module" src="./critters.js"></script>
+</body>
+</html>

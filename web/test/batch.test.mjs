@@ -224,6 +224,5 @@ test('v0.4.1 기동기 크기 0.75배: 공용 배율·배치 반폭·장치 옆 
   // 2D 반지름 규칙(flat-view·planet2d 와 같은 식): 백그라운드 명령 0.8 × 0.68 × 2 × 0.75
   const fs = await import('node:fs');
   for (const f of ['../scene.js', '../flat/flat-view.js', '../flat/planet2d.js']) assert.match(fs.readFileSync(new URL(f, import.meta.url), 'utf8'), /\? 2 \* BATCH\.DEVICE_K : 1\)/, f);
-  assert.match(fs.readFileSync(new URL('../flat/voxel2d.js', import.meta.url), 'utf8'), /if \(isLauncher\(node\)\) return BATCH\.DEVICE_K;/);
   assert.match(fs.readFileSync(new URL('../voxel/props.js', import.meta.url), 'utf8'), /const S = DEVICE_K;/);
 });

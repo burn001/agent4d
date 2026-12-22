@@ -184,9 +184,10 @@ test('§67 테마별 풀: 매니페스트 views 가 확정 분류와 같고, 지
 
 test('§67.4 풀 묶음: poolViews·viewStages 합집합, 복셀·연구소는 따로', async () => {
   const { poolViews, viewStages, POOL_GROUPS } = await import('../bgm-core.mjs');
-  assert.deepEqual(POOL_GROUPS, [['flow', 'planet']]);
+  assert.deepEqual(POOL_GROUPS, [['flow', 'planet'], ['voxel', 'studio']]); // 폴리 스튜디오는 복셀 오피스 곡을 같이 씀
+  assert.deepEqual(poolViews('studio'), ['voxel', 'studio']);
   assert.deepEqual(poolViews('planet'), ['flow', 'planet']);
-  assert.deepEqual(poolViews('voxel'), ['voxel']);
+  assert.deepEqual(poolViews('voxel'), ['voxel', 'studio']);
   assert.deepEqual(poolViews('lab'), ['lab']);
   assert.deepEqual(poolViews(null), []);
   const t = { views: { flow: [2], planet: [0, 2], voxel: [1] } };

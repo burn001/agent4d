@@ -9,6 +9,7 @@ const VX_SHIFTS = [0, 14, 28], VX_FAR = [42, [0.6, 14], [-0.6, 14], 56, [0.6, 42
 const BUBBLE_MAX = 8, BUBBLE_MAX_NARROW = 4;
 const LABEL_MAX = 32; // 이름표 갈고리(_extraLabels) 몫까지 — office.js _labels 와 같은 길이
 const ROOM_MAX = 16;
+const THINK_K = 14.5 / 11.5; // 생각 풍선 글 크기 ÷ 말풍선 글 크기(voxel.css .q-think font-size)
 const trunc = (s, n) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 class Pool {
@@ -102,7 +103,8 @@ export class Bubbles {
       it.o.position.set(e.x, e.y + 0.55, e.z);
       it.key = id;
       it.quip = q;
-      it.w = textWidth(b.text) + (q ? 8 : 0);
+      it.think = b.type === 'q-think';
+      it.w = it.think ? Math.min(320, textWidth(b.text, 300) * THINK_K + 12) : textWidth(b.text) + (q ? 8 : 0); // 변경(12.16.): 생각 풍선 글이 커짐
       if (!it.o.visible) it.o.visible = true;
     }
     if (this._placed) this._placed.length = 0;
@@ -193,7 +195,7 @@ export class Bubbles {
     for (const it of order) {
       v.copy(it.o.position).project(cam);
       const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H;
-      const w = it.w, h = it.quip ? 28 : 24;
+      const w = it.w, h = it.think ? 36 : it.quip ? 28 : 24;
       let off = 0, clash = false;
       // 생각·말풍선은 두 칸까지만 쌓고 그래도 겹치면 숨김(우선순위 낮은 쪽)
       const tries = it.quip ? 3 : 5;
@@ -269,10 +271,10 @@ function fadePool(pool, ctx) {
   }
 }
 
-function textWidth(s) {
+function textWidth(s, cap = 222) {
   let w = 20;
   for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2e80 ? 11.5 : 6.6;
-  return Math.min(222, w);
+  return Math.min(cap, w);
 }
 
 export function esc(s) {

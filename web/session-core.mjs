@@ -1,5 +1,5 @@
 // 여러 live 세션 화면 연출의 순수 계산 — three·DOM 없음(3D·2D·시험 공용).
-import { ctxShort, gaugeLevel, pctText } from './ctx-core.mjs';
+import { ctxShort, gaugeLevel, ctxPctText } from './ctx-core.mjs';
 import { t as tr } from './i18n.mjs';
 
 /**
@@ -30,7 +30,7 @@ export function bez2(a, c, b, u) {
 export function sessBadgeHtml(sessIdx, ctx, branch = null) {
   if (!Number.isInteger(sessIdx)) return '';
   const lv = ctx ? gaugeLevel(ctx.pct) : 'none';
-  const c = ctx ? `<span class="sb-ctx lv-${lv}" title="${esc(tr('cards.sess.ctx', { ctx: ctxShort(ctx) }))}">${pctText(ctx.pct)}</span>` : '';
+  const c = ctx ? `<span class="sb-ctx lv-${lv}" title="${esc(tr('cards.sess.ctx', { ctx: ctxShort(ctx) }))}">${ctxPctText(ctx)}</span>` : ''; // 자동 압축 기준 대비 %(창 대비는 title 의 ctxShort)
   const br = branch ? `<span class="sb-br">${esc(String(branch).slice(0, 24))}</span>` : '';
   return `<span class="sess-badge s${sessIdx}"><i></i>${br}${c}</span>`;
 }

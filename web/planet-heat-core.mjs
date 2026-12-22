@@ -7,7 +7,7 @@
 //   heat HOT_H ≈0.571(70%)  ─ 과열: 붉은 글로우 맥동, 균열 용암빛, 해치·극 연기 가닥
 //   heat CRIT_H ≈0.857(90%) ─ 위험: 짙은 연기 꼬리(부모 반대쪽), 붉은 코로나 맥동, 가끔 불티·작은 플레어
 //   경계는 heat-core.mjs 의 HOT_H·CRIT_H(공용 상수)를 그대로 쓴다.
-import { HOT_H, CRIT_H, WISP_H, heatOfPct } from './heat-core.mjs';
+import { HOT_H, CRIT_H, WISP_H, heatOfEff } from './heat-core.mjs';
 
 export const PHEAT = Object.freeze({
   HOT_H,             // ≈0.571 — 과열이 시작되는 heat(70%, heat-core 공용)
@@ -25,8 +25,8 @@ export const PHEAT = Object.freeze({
   PX_FAR: 1.2,       // 이 px 이상이면 멀리서도 연기(2026-10-30 "Planet 도 과열 표현이 잘 안 보인다")
   REF_H: 1440,       // 화면 px 하한(haloPx·smokePx)의 기준 화면 높이(CSS px) — 화면 높이에 비례(0.6～1.4배)
   POOL: 768,         // 3D 장면 공용 연기 입자 풀
-  RGB_LO: heatOfPct(65), // 이 heat 부터 주황 → 빨강으로 바뀌기 시작(65%)
-  RGB_HI: heatOfPct(95), // 〃 끝(95%)
+  RGB_LO: heatOfEff(65), // 이 heat 부터 주황 → 빨강으로 바뀌기 시작(autocompact 기준 대비 65%)
+  RGB_HI: heatOfEff(95), // 〃 끝(95%)
   ORANGE: Object.freeze([1.0, 0.55, 0.16]),
   RED: Object.freeze([1.0, 0.2, 0.07]),
 });

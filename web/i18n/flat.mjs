@@ -1,13 +1,9 @@
 // 다국어 사전 — 영역 'flat'. 키는 'flat.' 으로 시작, en·ko 키 집합이 같아야 한다(web/test/i18n.test.mjs).
-// 2D 렌더러(흐름 2D·Planet 2D·복셀 2D) 공용: 노드 라벨 부제·카드·말풍선 머리·2D 카메라 상태 칩·복셀 평면도 글자.
+// 2D 렌더러(흐름 2D·Planet 2D) 공용: 노드 라벨 부제·카드·말풍선 머리·2D 카메라 상태 칩. 복셀 계열 2D 는 에서 없앰.
 export default {
   en: {
     // 표현 이름
     'flat.mode.flow': 'Flow',
-    'flat.mode.voxel': 'Voxel Office',
-    'flat.mode.lab': 'Voxel Lab',
-    'flat.pending': '{mode} 2D not ready yet · showing Flow 2D',
-    'flat.pendingVia': '{mode} 2D not ready yet · showing {base} 2D',
     // 노드 상태(라벨 부제)
     'flat.status.active': 'Working',
     'flat.status.idle': 'Idle',
@@ -40,30 +36,9 @@ export default {
     'flat.cam.project': 'Project {name}',
     'flat.cam.allActive': 'All active projects',
     // 복셀 2D
-    'flat.vx.error': '! Error',
-    'flat.vx.lounge': 'Shared lounge',
-    'flat.vx.external': 'Standalone claude -p',
-    'flat.verb.shell': 'Run',
-    'flat.verb.read': 'Read',
-    'flat.verb.write': 'Write',
-    'flat.verb.edit': 'Edit',
-    'flat.verb.search': 'Search',
-    'flat.verb.agent': 'Call',
-    'flat.verb.workflow': 'Workflow',
-    'flat.verb.skill': 'Skill',
-    'flat.verb.web': 'Web',
-    'flat.verb.monitor': 'Watch',
-    'flat.verb.mcp': 'MCP',
-    'flat.verb.artifact': 'Publish',
-    'flat.verb.notify': 'Notify',
-    'flat.verb.other': 'Task',
   },
   ko: {
     'flat.mode.flow': '흐름',
-    'flat.mode.voxel': '복셀 오피스',
-    'flat.mode.lab': '복셀 연구소',
-    'flat.pending': '{mode} 2D 준비 중 · 흐름 2D 로 표시',
-    'flat.pendingVia': '{mode} 2D 준비 중 · {base} 2D 로 표시',
     'flat.status.active': '작업 중',
     'flat.status.idle': '대기',
     'flat.status.done': '완료',
@@ -92,22 +67,5 @@ export default {
     'flat.cam.session': '세션 전체',
     'flat.cam.project': '프로젝트 {name} 전체',
     'flat.cam.allActive': '활성 프로젝트 전체',
-    'flat.vx.error': '! 오류',
-    'flat.vx.lounge': '공용 라운지',
-    'flat.vx.external': '독립 claude -p',
-    'flat.verb.shell': '명령',
-    'flat.verb.read': '읽기',
-    'flat.verb.write': '쓰기',
-    'flat.verb.edit': '편집',
-    'flat.verb.search': '검색',
-    'flat.verb.agent': '호출',
-    'flat.verb.workflow': '워크플로',
-    'flat.verb.skill': '스킬',
-    'flat.verb.web': '웹',
-    'flat.verb.monitor': '감시',
-    'flat.verb.mcp': 'MCP',
-    'flat.verb.artifact': '게시',
-    'flat.verb.notify': '알림',
-    'flat.verb.other': '작업',
   },
 };

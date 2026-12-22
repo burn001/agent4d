@@ -180,7 +180,7 @@ export function parseViews(v) {
  * 풀 묶음(2026-11-03): 같은 묶음의 표현은 자동 선곡·소리 팝업에서 한 풀로 본다 — 흐름 ↔ Planet.
  * 복셀 오피스(voxel)·복셀 연구소(lab)는 각자 풀(묶음 없음). 묶음 안에서 표현을 바꾸면 지금 곡이 후보에 그대로 있어 곡을 갈아치우지 않는다
  */
-export const POOL_GROUPS = [['flow', 'planet']];
+export const POOL_GROUPS = [['flow', 'planet'], ['voxel', 'studio']]; // 폴리 스튜디오는 복셀 오피스 곡을 같이 씀
 /** 표현 → 그 표현이 속한 풀 묶음의 표현 목록(묶음이 없으면 [view], 표현 없음이면 []) */
 export const poolViews = (view) => (POOL_GROUPS.find((g) => g.includes(view)) || (view ? [view] : []));
 

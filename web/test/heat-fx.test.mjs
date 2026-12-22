@@ -2,25 +2,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HFX, heatLookStage, heatLook, heatColor, smokeColor, heatPulse, puffAt, hazeAt, emberAt, rippleAt, heatEligible, rgbCss, hash01 } from '../flowview/heat-fx-core.mjs';
-import { heatOfPct, HOT_H, CRIT_H } from '../heat-core.mjs';
+import { heatOfEff, HOT_H, CRIT_H } from '../heat-core.mjs';
 
 test('모습 단계: heat-core 단계 경계(70%·90%)와 같은 자리', () => {
   assert.deepEqual([0, 0.001, 0.1, HOT_H - 0.01, HOT_H, CRIT_H - 0.01, CRIT_H, 1].map(heatLookStage), [0, 0, 1, 1, 2, 2, 3, 3]);
-  assert.equal(heatLookStage(heatOfPct(40)), 1);
-  assert.equal(heatLookStage(heatOfPct(70)), 2);
-  assert.equal(heatLookStage(heatOfPct(90)), 3);
-  assert.equal(heatLookStage(heatOfPct(60)), 1);
+  assert.equal(heatLookStage(heatOfEff(40)), 1);
+  assert.equal(heatLookStage(heatOfEff(70)), 2);
+  assert.equal(heatLookStage(heatOfEff(90)), 3);
+  assert.equal(heatLookStage(heatOfEff(60)), 1);
 });
 
 test('연출 양: 평상 0 · 데움 뚜렷한 글로우(50%↑ 옅은 연기 한두 가닥·아지랑이) · 과열 연기·불티 · 위험 더 많이 + 파문', () => {
   const z = heatLook(0);
   assert.deepEqual([z.stage, z.glow, z.puffs, z.embers, z.haze, z.ripple], [0, 0, 0, 0, 0, false]);
-  const w4 = heatLook(heatOfPct(40));
+  const w4 = heatLook(heatOfEff(40));
   assert.equal(w4.stage, 1); assert.ok(w4.glow >= 0.35 && w4.tint >= 0.28, '40% 면 한눈에(예전 0.13·0.10 의 2～3배)');
-  assert.equal(w4.haze + w4.puffs, 0, '50% 전엔 연기 없음'); assert.ok(heatLook(heatOfPct(30.5)).glow >= 0.2, '30% 부터 보임');
-  const w = heatLook(heatOfPct(55));
+  assert.equal(w4.haze + w4.puffs, 0, '50% 전엔 연기 없음'); assert.ok(heatLook(heatOfEff(30.5)).glow >= 0.2, '30% 부터 보임');
+  const w = heatLook(heatOfEff(55));
   assert.equal(w.stage, 1); assert.ok(w.glow > w4.glow && w.tint > w4.tint); assert.ok(w.haze > 0 && w.wisp > 0); assert.ok(w.puffs >= 1 && w.puffs <= 2, '옅은 연기 한두 가닥'); assert.equal(w.embers, 0); assert.equal(w.ripple, false);
-  assert.equal(heatLook(heatOfPct(65)).puffs, 2);
+  assert.equal(heatLook(heatOfEff(65)).puffs, 2);
   assert.ok(heatLook(HOT_H).glow > heatLook(HOT_H - 0.01).glow - 0.02 && heatLook(HOT_H).puffs > 2, '과열로 끊김 없이 이어짐');
   const h = heatLook(0.6);
   assert.equal(h.stage, 2); assert.ok(h.puffs >= 4 && h.puffs <= 9); assert.equal(h.embers, 2); assert.equal(h.ripple, false);

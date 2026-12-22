@@ -2,9 +2,12 @@
 // 기존 이벤트 흐름 뒤에 node-update {meta:{ctx}} 를 끼워 넣는다. 메인은 약 6% 에서 시작해 응답마다 올라 97% 를 넘으면
 // compact 처럼 12% 로 떨어진다(식는 모습 시험). 하위 에이전트는 나타난 순서대로 네 갈래(SUB_TIERS) — 낮게 시작해 빨리 오르다 95% 에서
 // 떨어지는 것, 60%(데움)·80%(과열)·95%(위험) 근처에 머무는 것 — 라서 한 화면에 과열 단계가 고루 보인다(미리 보기).
+// 2026-12-09: 이 파일의 수준·?ctx= 값은 모두 autocompact 기준(창의 AUTOCOMPACT_PCT 40%) 대비 비율이다 — 화면 % 는 창 대비라
+// 60·80·95 갈래는 창 24·32·38%, 메인 97% 는 창 38.8%, compact 12% 는 창 4.8% 로 보인다.
+import { AUTOCOMPACT_PCT } from './heat-core.mjs';
 const AGENT_KINDS = new Set(['main', 'claude-p', 'subagent', 'workflow-agent']);
 const STEP_TYPES = new Set(['text', 'tool-start', 'thinking']);
-// mock 창 500k(6% 30k → 97% 485k → compact 12% 60k). 과열 단계는 % 로만 정해져 창 크기와 무관하다
+// mock 창 500k → autocompact 기준 200k(6% 12k → 97% 194k → compact 12% 24k). 과열 단계는 % 로만 정해져 창 크기와 무관하다
 export const MOCK_LIMIT = 500_000;
 
 /** 하위 에이전트 갈래(나타난 순서 % 4): null = 낮게 시작해 오름, 수 = 그 % 에 머묾(95% 갈래만 걸음마다 +0.2%p 기어 올라 99% 넘으면 compact — 식는 모습) */
@@ -25,6 +28,7 @@ export class MockCtx {
     this.tier = new Map(); // 하위 에이전트 id → SUB_TIERS 값
     this.subN = 0;
     this.mainStart = mainStart; this.mainStep = mainStep; this.roots = roots; this.limit = limit;
+    this.full = (limit * AUTOCOMPACT_PCT) / 100; // 수준 1 = autocompact 기준(창의 40%)
     this.mainBase = mainBase != null ? mainBase : roots ? 40_000 : null;
   }
   _isMain(n) { return n.kind === 'main' || (n.kind === 'claude-p' && !n.parentId); }
@@ -60,7 +64,7 @@ export class MockCtx {
   seed(snap) {
     for (const n of (snap && snap.nodes) || []) {
       if (!AGENT_KINDS.has(n.kind)) continue;
-      const u = Math.round(this.limit * this._start(n));
+      const u = Math.round(this.full * this._start(n));
       this.used.set(n.id, u);
       n.meta = { ...(n.meta || {}), ctx: this._val(n.id, u, n) };
     }
@@ -75,7 +79,7 @@ export class MockCtx {
   after(ev, getNode) {
     if (!ev || !ev.nodeId) return [];
     if (ev.type === 'node-add' && ev.node && AGENT_KINDS.has(ev.node.kind)) {
-      const u = Math.round(this.limit * this._start(ev.node));
+      const u = Math.round(this.full * this._start(ev.node));
       this.used.set(ev.node.id, u);
       return [{ ts: ev.ts, type: 'node-update', nodeId: ev.node.id, patch: { meta: { ctx: this._val(ev.node.id, u, ev.node) } } }];
     }
@@ -84,8 +88,8 @@ export class MockCtx {
     if (!n || !AGENT_KINDS.has(n.kind) || !this.used.has(n.id)) return [];
     const step = this._step(n);
     if (step <= 0) return []; // ?ctx= 고정
-    let u = this.used.get(n.id) + Math.round(this.limit * step);
-    if (step > 0 && u / this.limit > this._cap(n)) u = Math.round(this.limit * 0.12); // compact
+    let u = this.used.get(n.id) + Math.round(this.full * step);
+    if (step > 0 && u / this.full > this._cap(n)) u = Math.round(this.full * 0.12); // compact
     this.used.set(n.id, u);
     return [{ ts: ev.ts, type: 'node-update', nodeId: n.id, patch: { meta: { ctx: this._val(n.id, u, n) } } }];
   }

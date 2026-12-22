@@ -195,9 +195,6 @@ test('5) 오피스 회귀(원문): character.js 갈고리 한 줄(걷기 분기 
   assert.match(lv, /_labIxDraw\(B, f, act, room, sp, tt, te, A, ck, now\) \{\n\s+if \(!labIxShouldDraw\(room\)/);
   assert.match(lv, /st\.ts = this\.ts \|\| 1; st\.reduced = !!this\.reduced; st\.camD = Math\.sqrt\(d2\);/, 'drawRig 부드러운 계약');
   assert.match(lv, /labGestureSet\(ch, kind, gestureT0\(/, '_walk 성공 = 몸짓');
-  // 2D 오피스 갈래 불변: 연구소 조건 안에서만 bg 기자재 출발
-  const vx = src('flat/vx2d-extra.js');
-  assert.match(vx, /if \(off\.type === 'lab' && f\.bgNode\) \{/);
 });
 
 test('6) vx-ix 연구소 분기 판정 labIxShouldDraw', () => {

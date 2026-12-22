@@ -12,9 +12,9 @@ import { STAND, standYawStep, yawToward } from './tier-core.mjs'; // 세운 배�
 import { JOB_CHIP, jobChipColor, jobChipModel, newJobChipMemo, jobChipAttr, jobBreathes } from './job-chip-core.mjs'; // 작업 칩
 import { RIG, heatRgb, rigCode } from './proc-rig-core.mjs'; // 분리 프로세스 장치
 import { procState, procJobId, jobHeat } from '../job-core.mjs';
-import { SIL, SIL_NAMES, SIL_DIM, silOf, silOutline } from './shape-core.mjs'; // 실루엣 문법
+import { SIL, SIL_NAMES, SIL_DIM, silOf, silOutline, ctxFrac } from './shape-core.mjs'; // 실루엣 문법
 import { MAIN_RIG } from './main-rig-core.mjs'; // 메인 몸 높이
-import { HEAT, HOT_H, CRIT_H } from '../heat-core.mjs'; // 과열 경계(셰이더에 숫자로 박음)
+import { HEAT_STAGES, HOT_H, CRIT_H } from '../heat-core.mjs'; // 과열 경계(셰이더에 숫자로 박음)
 import { warmTintGlsl, warmGlowGlsl } from './heat-fx-core.mjs'; // 데움 곡선(heatLook tint·glow 와 같은 식)
 import { effortGlyph, effortHeightK, effortLod, effortPhone, effortInk, EffortTween, effortInstant } from '../effort-core.mjs'; // 추론 effort 다이얼 눈금·기둥 높이
 
@@ -433,13 +433,13 @@ void main() {
     float arc = line(l, 1.38, 0.04) * step(da, 1.6) * (0.35 + 0.65 * (da / 1.6));
     col = mix(col, C, arc); al = max(al, arc * 0.85);
   }
-  // 컨텍스트 사용률 고리(위에서 시계 방향, 30% 미만 하늘·70% 미만 호박·그 이상 빨강 맥동)
+  // 컨텍스트 사용률 고리(위에서 시계 방향 — 채움 길이는 자동 압축 기준 대비(창의 40% 에서 한 바퀴), 색은 과열 단계: 평상 하늘·데움 호박·과열↑ 빨강 맥동)
   if (ctxp > 0.001) {
     float a = atan(p.x, p.y); a = a < 0.0 ? a + 6.2831853 : a;
     float track = line(l, 1.55, 0.035);
     float fill = track * step(a / 6.2831853, ctxp);
-    vec3 cc = ctxp < ${(HEAT.WARM_PCT / 100).toFixed(4)} ? uHolo : ctxp < ${(HEAT.HOT_PCT / 100).toFixed(4)} ? uWarn : uErr; // §127.6 과열 단계(30 데움·70 과열)와 같은 경계(shape-core ctxTone)
-    float pul = ctxp >= ${(HEAT.HOT_PCT / 100).toFixed(4)} && uStill < 0.5 ? 0.75 + 0.25 * sin(T * 6.0) : 1.0;
+    vec3 cc = ctxp < ${(HEAT_STAGES[1].min / 100).toFixed(4)} ? uHolo : ctxp < ${(HEAT_STAGES[2].min / 100).toFixed(4)} ? uWarn : uErr; // §127.6 과열 단계 경계(기준 대비 30·70% = 창 대비 12·28%, shape-core ctxTone 과 같음)
+    float pul = ctxp >= ${(HEAT_STAGES[2].min / 100).toFixed(4)} && uStill < 0.5 ? 0.75 + 0.25 * sin(T * 6.0) : 1.0;
     col = mix(col, uHolo, track * 0.12 * (1.0 - fill)); al = max(al, track * 0.12);
     col = mix(col, cc, fill); al = max(al, fill * 0.9 * pul);
   }
@@ -738,7 +738,7 @@ export class NodeChips {
       const endK = st === NODE_STATE.done ? 0.7 : st === NODE_STATE.stopped ? 0.6 : 1;
       const near = v.nearFaded ? Math.max(0.15, v.mat.opacity / Math.max(0.01, v.baseOpacity || 1)) : 1;
       const ctx = node.meta && node.meta.ctx;
-      const ctxp = ctx && ctx.limit ? Math.min(1, Math.max(0, ctx.used / ctx.limit)) : 0;
+      const ctxp = ctxFrac(node) ?? 0; // 자동 압축 기준 대비 0..1(게이지 막대와 같은 축)
       A[0] = st; A[1] = kindIcon(v.kind); A[2] = (v.exitF ?? 1) * Math.min(1, sk * 1.3) * (jm ? JOB_CHIP.ALPHA[jm.code] ?? 1 : endK) * near; A[3] = jm ? 0 : ctxp;
       v._alphaK = A[2]; // 메인 몸·네모 터미널 앞면 글이 같은 투명도를 쓴다
       const foc = v.id === view.focusId || v.id === view.hoverId ? 1 : 0;

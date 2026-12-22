@@ -5,9 +5,10 @@
 //      특별 상호작용 시설(발송대·문서고/금고·원격 부스·분류 컨베이어·신호등 보드)·의뢰인 화상 스크린.
 import * as THREE from 'three';
 import { quarter, wallHigh, windowWall } from './xf.mjs';
-import { OFFICE_FX, MEET_FX } from './office-core.mjs';
+import { OFFICE_FX, MEET_FX, meetTableProps } from './office-core.mjs';
 import { BATCH } from '../batch-core.mjs';
 import { leftAxis } from './vx-effort-core.mjs'; // 책상 소품(자리 분위기) 지역 좌표
+import { effPctOf } from '../heat-core.mjs'; // 서류 더미도 autocompact 기준 대비 %
 const DEVICE_K = BATCH.DEVICE_K; // v0.4.1 기동기 0.75배
 export { windowWall };
 
@@ -442,6 +443,7 @@ function buildOfficeFurniture(room, pal, b, C, wwall = 'back') {
   L.box(room.bell.x, 1.22, room.bell.z, 0.5, 0.05, 0.07, C(pal.metal));
   // 화분(큰 것 둘 + 탕비실 옆)
   serverRack(L, G, o.x + F.rack.x, o.z + F.rack.z, pal, C); // 셸 로봇이 가는 서버랙(예전 큰 화분 자리)
+  robotDock(L, o.x + F.dock.x, o.z + F.dock.z + ext, F.dock, pal, C); // 바퀴 로봇 충전소(앞 벽)
   plant(L, o.x - 11.1, o.z + 8.3 + ext, pal, C, true);
   plant(L, o.x - 7.4, o.z - 8.4, pal, C);
 }
@@ -459,6 +461,28 @@ function serverRack(L, G, x, z, pal, C) {
   }
 }
 export const RACK_UNITS = 6;
+
+/**
+ * 바퀴 로봇 충전소(지역 좌표, D = OFFICE_FX.dock·MEET_FX.dock): 바닥 판 · 벽 쪽 충전 판(노란 띠) · 칸마다 충전 꽂이.
+ * 충전 불빛·세워 둔 로봇은 vx-bots.js(동적)
+ */
+function robotDock(L, x, z, D, pal, C) {
+  const fx = Math.sin(D.face), fz = Math.cos(D.face), ax = D.along[0], az = D.along[1];
+  const W = (along, across) => [Math.abs(ax) * along + Math.abs(fx) * across, Math.abs(az) * along + Math.abs(fz) * across];
+  const [pw, pd] = W(D.w, D.d);
+  L.box(x, 0.025, z, pw, 0.05, pd, C(pal.metalDark)); // 바닥 판
+  const bx = x + fx * (D.d / 2 - 0.09), bz = z + fz * (D.d / 2 - 0.09);
+  const [qw, qd] = W(D.w, 0.16);
+  L.box(bx, 0.4, bz, qw, 0.8, qd, C(pal.metal)); // 충전 판
+  L.box(bx, 0.82, bz, qw + 0.02, 0.05, qd + 0.02, C(pal.hazard)); // 위 띠
+  for (const o of D.bays) {
+    const cx = x + ax * o + fx * (D.d / 2 - 0.2), cz = z + az * o + fz * (D.d / 2 - 0.2);
+    const [cw, cd] = W(0.3, 0.1);
+    L.box(cx, 0.3, cz, cw, 0.22, cd, C(pal.metalDark)); // 충전 꽂이
+    const [lw, ld] = W(0.06, 0.9);
+    for (const s of [-1, 1]) L.box(x + ax * (o + s * 0.47), 0.055, z + az * (o + s * 0.47), lw, 0.01, ld, C(pal.hazard)); // 칸 줄
+  }
+}
 
 /** 금고: 몸통 + 방 안쪽(+x)을 보는 둥근 문(십자로 쌓은 판) — 바퀴는 동적 */
 function vault(L, x, z, pal, C) {
@@ -479,12 +503,33 @@ function buildMeetingFurniture(room, pal, b, C) {
     L.box(t.x, DESK_TOP - 0.03, t.z, 11.0, 0.06, 1.2, C(pal.deskTop));
     for (const s of [-1, 0, 1]) L.box(t.x + s * 4.8, (DESK_TOP - 0.06) / 2, t.z, 0.12, DESK_TOP - 0.06, 0.12, C(pal.deskLeg));
     pal.emitter && b.glow.box(t.x, DESK_TOP + 0.008, t.z, 9, 0.01, 0.04, C(_c.copy(pal.emitter).multiplyScalar(0.3)));
+    meetTableTop(L, b.glow, t.x, t.z, pal, C); // 노트북·서류·머그 — 빈 탁자로 보이지 않게
   }
   bookshelf(L, o.x - 7.5, zb + 1.2, zb + 3.2, pal, C, 3);
   cabinet(L, o.x - 7.5, o.z + 1.7, 1.4, pal, C);
   toolbox(L, o.x - 5, zb + 0.55, pal, C);
   plant(L, o.x + 7.2, zb + 0.6, pal, C, true);
   meetTerminal(L, b.glow, o.x + MEET_FX.term.x, o.z + MEET_FX.term.z, pal, C); // 셸 바퀴 로봇이 가는 단말 함
+  robotDock(L, o.x + MEET_FX.dock.x, o.z + MEET_FX.dock.z, MEET_FX.dock, pal, C); // 바퀴 로봇 충전소(오른쪽 벽)
+}
+
+/** 회의 탁자 위 소품(meetTableProps 지역 좌표). 노트북 화면은 자리 쪽을 보고 꺼진 색 — 일할 때는 그 위로 홀로그램 화면이 뜬다(vx-holo) */
+function meetTableTop(L, G, tx, tz, pal, C) {
+  const y = DESK_TOP;
+  for (const p of meetTableProps()) {
+    const x = tx + p.x, z = tz + p.z, s = p.s;
+    if (p.k === 'laptop') {
+      L.box(x, y + 0.012, z + s * 0.04, 0.62, 0.024, 0.34, C(pal.metalDark)); // 바닥판(자리 쪽)
+      L.box(x, y + 0.2, z - s * 0.2, 0.62, 0.38, 0.025, C(pal.metal));        // 선 화면 덮개(가운데 쪽)
+      G.box(x, y + 0.21, z - s * 0.185, 0.54, 0.31, 0.01, C(pal.screenOff));  // 화면 면(자리 쪽)
+    } else if (p.k === 'mug') L.box(x, y + 0.065, z, 0.12, 0.13, 0.12, C(pal.mug));
+    else if (p.k === 'paper') { L.box(x, y + 0.006, z, 0.3, 0.012, 0.4, C(pal.paper)); L.box(x + 0.04, y + 0.016, z + 0.03, 0.3, 0.008, 0.4, C(pal.paper)); }
+    else if (p.k === 'pad') { L.box(x, y + 0.01, z, 0.26, 0.02, 0.36, C(pal.boardFrame)); L.box(x + 0.16, y + 0.02, z, 0.02, 0.02, 0.3, C(pal.metal)); }
+    else if (p.k === 'stack') { for (let i = 0; i < 3; i++) L.box(x + (i - 1) * 0.03, y + 0.02 + i * 0.04, z + (i % 2) * 0.03, 0.34, 0.035, 0.26, C(pal.paper)); }
+    else if (p.k === 'bottle') { for (const dx of [-0.12, 0.12]) { L.box(x + dx, y + 0.13, z, 0.09, 0.26, 0.09, C(pal.screenOff)); L.box(x + dx, y + 0.28, z, 0.05, 0.04, 0.05, C(pal.metal)); } }
+    else if (p.k === 'pens') { L.box(x, y + 0.08, z, 0.12, 0.16, 0.12, C(pal.metalDark)); for (const dx of [-0.03, 0.03]) L.box(x + dx, y + 0.2, z, 0.015, 0.12, 0.015, C(pal.paper)); }
+    else if (p.k === 'speaker') { L.box(x, y + 0.03, z, 0.5, 0.06, 0.5, C(pal.metalDark)); G.box(x, y + 0.065, z, 0.12, 0.01, 0.12, C(pal.ledIdle)); }
+  }
 }
 
 /** 회의실 셸 단말 함(뒤 벽, 앞 = +z): 몸통·윗판·꺼진 화면·장치 판 + 옅은 LED(작업 중 점등은 vx-bots.js) */
@@ -790,7 +835,7 @@ function ctxWear_(room, pct, pal, b) {
   const L = b.lit;
   const d = room.leadDesk;
   if (!d) return;
-  const piles = Math.max(0, Math.min(5, Math.floor((pct - 35) / 12)));
+  const piles = Math.max(0, Math.min(5, Math.floor((effPctOf(pct) - 35) / 12))); // autocompact 기준 대비 47%(창 18.8%)부터 하나씩, 최대 5(2026-12-09)
   for (let i = 0; i < piles; i++) {
     const h = 0.08 + ((i * 37) % 5) * 0.04;
     const x = d.x + (i % 2 ? 0.62 : -0.62) + (i > 3 ? 0.1 : 0), z = d.z - 0.22 + Math.floor(i / 2) * 0.05;

@@ -21,7 +21,7 @@ export const RULES = ['activity', 'shuffle', 'loop', 'mood', 'time'];
 export const TABS = ['flow', 'voxel', 'all'];
 export const LISTS = ['view', ...TABS];
 /** 탭 → 그 탭에 드는 표현(매니페스트 views 키). 흐름·Planet 은 자동 선곡 풀도 한 묶음, 복셀 오피스·연구소는 탭만 한 묶음 */
-export const TAB_VIEWS = { flow: ['flow', 'planet'], voxel: ['voxel', 'lab'] };
+export const TAB_VIEWS = { flow: ['flow', 'planet'], voxel: ['voxel', 'lab', 'studio'] };
 /** 표현 → 그 표현의 탭(모르면 전체) */
 export const tabOf = (view) => Object.keys(TAB_VIEWS).find((k) => TAB_VIEWS[k].includes(view)) || 'all';
 /** 저장값 list 와 지금 표현 → 보이는 탭 */
@@ -254,7 +254,7 @@ export function bgmCommand(value, tracks = []) {
   }
   if (a === 'list' && LISTS.includes(b)) return { act: 'list', list: b };
   if (a === 'flow' || a === 'planet') return { act: 'list', list: 'flow' };
-  if (a === 'voxel' || a === 'lab') return { act: 'list', list: 'voxel' };
+  if (a === 'voxel' || a === 'lab' || a === 'studio') return { act: 'list', list: 'voxel' };
   if (LISTS.includes(a) && !b) return { act: 'list', list: a };
   if (a === 'repeat') return { act: 'repeat', on: b === 'off' ? false : b === 'toggle' ? 'toggle' : true };
   if ((a === 'next' || a === 'prev') && !b) return { act: a };

@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { HOLO, PANEL, HoloBook, panelPx } from '../holo-core.mjs';
 import { HoloText } from '../holo-text.js';
 import { catColor } from '../flow-core.mjs';
-import { MON, DESK_MON, VX_DASH, launcherDash, deskMonitorPose, monitorWanted, stepOpen, openShape, popShape } from './office-core.mjs';
+import { MON, DESK_MON, VX_DASH, launcherDash, deskMonitorPose, monitorDepth, monitorScale, monitorWanted, stepOpen, openShape, popShape } from './office-core.mjs';
 import { DESK_TOP } from './props.js';
 import { bodyTintOf, heatHueOf } from './vx-heat-core.mjs'; // 모니터 테두리 단계색
 import { BATCH, deviceInfo, fmtDur, cycleProgress } from '../batch-core.mjs';
@@ -206,16 +206,17 @@ export class VxHolo {
         const t = Math.max(e.t0, e.swapAt ?? -Infinity) + (e.endAt == null ? 1e3 : 0);
         if (t > mt) { mt = t; main = e; }
       }
-      const atDesk = ch.atDesk() && ch.seat.kind !== 'meet';
+      const atDesk = ch.atDesk(); // 회의실 자리도 노트북 위 화면(예전엔 빈 탁자)
       ch._monK = stepOpen(ch._monK || 0, monitorWanted(has, atDesk), dt);
       const pp = ch._pops;
       if (pp) while (pp.length && now - pp[0].t0 > MON.POP) pp.shift();
       if (ch._monK <= 0.001 || n >= CAP - 8) { ch._monTop = 0; continue; }
       const s = ch.seat, lead = s.kind === 'lead', fc = ch.id === focus || ch.id === hover;
       // 책상 고정 모니터: 책상 앞 끝·상판 위 LIFT·직원 쪽을 보며 뒤로 젖힘. 키움(최근 활동·포커스)은 MAX_H 까지만 — 머리보다 낮게
-      const hMax = DESK_MON.MAX_H * (lead ? DESK_MON.LEAD_K : 1);
-      let H = DESK_MON.H * (lead ? DESK_MON.LEAD_K : 1) * (fc ? DESK_MON.FOCUS_K : 1);
-      const depth = lead ? 0.9 : 0.7;
+      const hMax = DESK_MON.MAX_H * (lead ? DESK_MON.LEAD_K : 1) * monitorScale(s);
+      const mk = monitorScale(s); // 회의실 = 작게
+      let H = DESK_MON.H * (lead ? DESK_MON.LEAD_K : 1) * (fc ? DESK_MON.FOCUS_K : 1) * mk;
+      const depth = monitorDepth(s);
       const P0 = deskMonitorPose(s, DESK_TOP + (s.floorY || 0), depth, H); // floorY = 연구소 브리지 책상(오피스는 없음 → 0)
       const dist = Math.hypot(P0.c.x - cp.x, P0.c.y - cp.y, P0.c.z - cp.z);
       let px = panelPx(H, dist, fov, viewportH);

@@ -3,14 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PHEAT, heatDrawStage, heatLook, heatRgb, heatCss, smokeCap, heatLive, heatOnStep, puff2D, flare2D, farK, heatRingK } from '../planet-heat-core.mjs';
-import { heatOfPct, HeatBook, HOT_H, CRIT_H } from '../heat-core.mjs';
+import { heatOfEff, HeatBook, HOT_H, CRIT_H } from '../heat-core.mjs';
 
 const src = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const h0smoke = () => heatLook(heatOfPct(80)).smoke;
+const h0smoke = () => heatLook(heatOfEff(80)).smoke;
 
 test('그릴 단계: heat-core 문턱(30·70·90%)과 같다', () => {
   for (const pct of [20, 30, 35, 50, 69.9, 70, 80, 89.9, 90, 99]) {
-    const h = heatOfPct(pct);
+    const h = heatOfEff(pct);
     const want = pct >= 90 ? 3 : pct >= 70 ? 2 : pct > 30 ? 1 : 0;
     assert.equal(heatDrawStage(h), want, `${pct}%`);
   }
@@ -19,7 +19,7 @@ test('그릴 단계: heat-core 문턱(30·70·90%)과 같다', () => {
 });
 
 test('세기: 단계가 오를수록 커지고, 단계별 연출은 그 단계부터', () => {
-  const at = (pct) => heatLook(heatOfPct(pct));
+  const at = (pct) => heatLook(heatOfEff(pct));
   const a = at(30), w0 = at(32), w = at(60), h = at(80), c = at(95);
   assert.equal(a.glow, 0); assert.equal(a.smoke, 0);
   assert.ok(w0.warm >= 0.2 && w0.warm < 0.35 && w0.glow > 0.05, '30% 막 넘으면 바로 보임');
@@ -36,7 +36,7 @@ test('세기: 단계가 오를수록 커지고, 단계별 연출은 그 단계�
 });
 
 test('멀리서 읽히는 신호: 후광·연기 화면 px 하한, 몸 색 물듦, 궤도 단계색이 단계마다 커진다', () => {
-  const at = (pct) => heatLook(heatOfPct(pct));
+  const at = (pct) => heatLook(heatOfEff(pct));
   const seq = [32, 40, 60, 80, 95].map(at);
   for (let i = 1; i < seq.length; i++) {
     assert.ok(seq[i].haloPx > seq[i - 1].haloPx, 'haloPx 증가');
@@ -45,7 +45,7 @@ test('멀리서 읽히는 신호: 후광·연기 화면 px 하한, 몸 색 물�
   assert.ok(at(32).haloPx >= 8 && at(32).tint > 0.1, '데움 시작부터 보이는 후광·물듦');
   assert.ok(at(80).haloPx - at(60).haloPx > 6 && at(95).haloPx > 34, '70%·90% 문턱에서 크게 뜀');
   assert.ok(at(95).smokePx > at(80).smokePx && at(80).smokePx > at(60).smokePx);
-  for (const pct of [32, 50, 75, 95]) assert.ok(Math.abs(heatRingK(heatOfPct(pct)) - at(pct).ring) < 1e-9, 'heatRingK = heatLook.ring');
+  for (const pct of [32, 50, 75, 95]) assert.ok(Math.abs(heatRingK(heatOfEff(pct)) - at(pct).ring) < 1e-9, 'heatRingK = heatLook.ring');
   assert.equal(heatRingK(0), 0);
   assert.equal(farK(1440), 1); assert.equal(farK(200), 0.6); assert.equal(farK(4000), 1.4);
 });

@@ -25,6 +25,7 @@ import { ArtifactStore, setServiceScripts, isExternalReq, externalEv, externalSn
 import { ArchiveSource, isArchiveId, archiveKey, resolveArchiveDir } from './archive.mjs';
 import { t } from './cli-i18n.mjs'; // 콘솔 문구(영어 기본, 한국어 로케일이면 한국어)
 import { ControlHub, handleControlAdmin, readBody } from './control.mjs'; // 화면 원격 조작
+import { WebBuild } from './web-build.mjs'; // 웹 파일이 바뀌면 열린 화면 자동 새로고침
 import { sseHeaders } from './sse.mjs';
 import { configureExtJobs } from './extjobs.mjs'; // 외부 작업 등록부(상시 서버만 끝난 서술 파일 정리)
 import { InteractHub, handleInteractAdmin } from './interact.mjs'; // Interactive 패널(기본 꺼짐, 승인 기기만)
@@ -39,7 +40,7 @@ const WEB_ROOT = path.resolve(HERE, '..', 'web');
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mp3': 'audio/mpeg',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8', '.map': 'application/json; charset=utf-8', '.wasm': 'application/wasm',
 };
 
@@ -277,7 +278,7 @@ function serveStatic(req, res, url, webRoot, headers, sx = null) {
   pipeline(fs.createReadStream(file), res, () => {});
 }
 
-const LIMITS_DISABLED = { ok: true, source: null, five_hour: null, seven_day: null, disabled: true };
+const LIMITS_DISABLED = { ok: true, source: null, five_hour: null, seven_day: null, seven_day_fable: null, disabled: true };
 
 /** 3차 라우트: /projects, /limits · /mem. 처리했으면 true */
 async function handleV3(req, res, url, manager, limits, headers, mem = null) {
@@ -380,6 +381,9 @@ async function handleShare(req, res, url, sx, { manager, headers, webRoot }) {
 export function createServer({ token, manager, webRoot = WEB_ROOT, project = null, limits = null, mem = null, update = null, adminSecret = null, errorLingerSec = null, shares = null }) {
   const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
   const control = new ControlHub({ manager }); // 화면 등록·명령 전달·ack
+  // 웹 빌드 지문: 화면이 있을 때만 5초마다 확인, 안정된 새 지문이면 ctl-build 로 알림
+  const webBuild = new WebBuild({ root: webRoot, version: VERSION, active: () => control.clients.size > 0, onChange: (b) => control.setBuild(b) });
+  control.setBuild(webBuild.id);
   const srv = http.createServer(async (req, res) => {
     let url;
     try { url = new URL(req.url, 'http://127.0.0.1'); } catch { res.writeHead(400); res.end(); return; }
@@ -530,6 +534,7 @@ export function createServer({ token, manager, webRoot = WEB_ROOT, project = nul
     }
   });
   srv.control = control;
+  srv.webBuild = webBuild; srv.on('close', () => webBuild.stop());
   // Interactive 허브: 처음 쓸 때 만든다(시험은 srv.interact 에 미리 넣어 상태 폴더·세션 폴더를 바꾼다)
   function ixHub() { return srv.interact || (srv.interact = new InteractHub({ index: manager.index || null, project, privacy: manager.privacy || 'summary' })); }
   return srv;
@@ -611,6 +616,8 @@ async function main() {
       .finally(() => {
         manager.startAutoWatch(5000);
         manager.resolve('auto').then((sid) => sid && manager.peek(sid)).catch(() => {});
+        // 전체 보기(기본 첫 화면) 미리 읽기: 브라우저를 열기 전에 허브가 활성 세션들을 붙든다. 아무도 안 열면 2분 뒤 잠듦
+        if (manager.overview && process.env.CCVIZ_NO_PREWARM !== '1') manager.overview().wake().catch((e) => console.error('[ccviz] prewarm', e?.message || e));
         // 공유 링크 기본 리플레이: 발표 중 첫 화면이 빌드(큰 세션 ～20초)를 기다리지 않게 미리 만들고, 밀려나면 10분 안에 다시
         const warm = () => warmShareReplays(manager, shares.replaySessions());
         setTimeout(warm, 20_000).unref();

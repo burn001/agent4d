@@ -85,6 +85,59 @@ export function botRack(room) {
   return { x: c.x, z: c.z, ax: a.x, az: a.z, yaw: PI + k * PI / 2, front, depth: R.d, w: R.w, h: R.h, units: 6, y0: 0.3, step: 0.26, screen: null, meet: false };
 }
 
+/**
+ * 로봇 충전소(세계): 사무실 = 앞 벽(포털과 벨 사이) · 회의실 = 오른쪽 벽(단말 함 곁). 바퀴 로봇은 여기서 나가고 여기로 돌아온다.
+ * { x,z(판 가운데), face(벽 쪽 단위 fx,fz), along(벽을 따라 단위), yaw(코가 벽을 보는 각), w, d, bays:[{x,z,yaw,i}] }. 방마다 기억(배치가 같으면)
+ */
+export function botDock(room) {
+  if (!room || !botRoomOk(room)) return null;
+  const k = room.xf ? room.xf.k : 0, ext = room.ext || 0;
+  const m = room._botDock;
+  if (m && m.k === k && m.ext === ext && m.ox === room.origin.x && m.oz === room.origin.z) return m.d;
+  const D = room.type === 'meeting' ? MEET_FX.dock : OFFICE_FX.dock;
+  const lf = { x: Math.sin(D.face), z: Math.cos(D.face) }; // 지역 벽 쪽
+  const c = roomPoint(room, D.x, D.z, D.front);
+  const face = rotXZ(lf.x, lf.z, k), along = rotXZ(D.along[0], D.along[1], k);
+  const yaw = D.face + k * PI / 2;
+  const bays = D.bays.map((o, i) => {
+    const q = roomPoint(room, D.x + D.along[0] * o - lf.x * DOCK_BACK, D.z + D.along[1] * o - lf.z * DOCK_BACK, D.front);
+    return { x: q.x, y: 0, z: q.z, yaw, i };
+  });
+  const d = { x: c.x, z: c.z, face, along, yaw, w: D.w, d: D.d, bays, meet: room.type === 'meeting' };
+  room._botDock = { k, ext, ox: room.origin.x, oz: room.origin.z, d };
+  return d;
+}
+const DOCK_BACK = 0.12; // 세운 로봇 가운데를 판 가운데보다 벽 반대쪽으로(코가 충전 판에 닿게)
+
+/** 바퀴 로봇 출발·복귀 자리 = 충전소 칸(작업 자리 번호 slot). 칸이 없으면(충전소 없는 방·칸 모자람) null → 예전 책상 옆 */
+export function dockBay(room, slot) {
+  const d = botDock(room);
+  return d ? d.bays[slot || 0] || null : null;
+}
+
+/**
+ * 충전소 칸 상태(그리기·직원 장애용): 방마다 칸 [{room, dock, bay, parked, bot}] — parked = 그 칸 번호의 바퀴 로봇이 출동 중이 아님
+ * (세워 둔 로봇을 그림), bot = 출동 중인 그 칸 로봇(나가 있거나 돌아오는 중). out 배열을 다시 씀
+ */
+export function dockBays(rooms, book, out = []) {
+  out.length = 0;
+  const live = new Map(); // roomId|slot → 로봇
+  for (const b of book.bots.values()) if (b.kind === 'rover') live.set(b.roomId + '|' + (b.slot || 0), b);
+  let i = 0;
+  for (const room of rooms || []) {
+    const d = botDock(room);
+    if (!d) continue;
+    for (const bay of d.bays) {
+      const bot = live.get(room.id + '|' + bay.i) || null;
+      const e = (out._pool || (out._pool = []))[i] || (out._pool[i] = {});
+      i++;
+      e.room = room; e.dock = d; e.bay = bay; e.bot = bot; e.parked = !bot;
+      out.push(e);
+    }
+  }
+  return out;
+}
+
 /** 정찰 드론 창: 창 벽 안쪽(높이 2.75)·바깥(높이 3.4) */
 export function botWindow(room, ch, h) {
   const ww = windowWall(room), base = room.xf && room.local ? room.local : room;
@@ -100,9 +153,16 @@ export function botWindow(room, ch, h) {
  * 직원 쪽에서 본 바퀴 로봇(밀리지 않는 몸 + 우선 표시) — crowd-core separate·botYield 에 넘김. out 배열을 다시 씀.
  * 사라지는 중(vanish)·작아지는 중(appear < 0.5)은 뺀다. now = 벽시계(겹쳐 지나가는 중 판정)
  */
-export function roverObstacles(book, out = [], now = 0) {
+export function roverObstacles(book, out = [], now = 0, bays = null) { // bays = dockBays(세워 둔 로봇도 밀리지 않는 몸)
   out.length = 0;
   let i = 0;
+  if (bays) for (const e of bays) {
+    if (!e.parked) continue;
+    const o = (out._pool || (out._pool = []))[i] || (out._pool[i] = {});
+    i++;
+    o.x = e.bay.x; o.z = e.bay.z; o.r = 0.42; o.roomId = e.room.id; o.fx = Math.sin(e.bay.yaw); o.fz = Math.cos(e.bay.yaw); o.prio = false; o.ahead = false; o.moving = false; o.waiting = false; o.path = null;
+    out.push(o);
+  }
   for (const b of book.bots.values()) {
     if (b.kind !== 'rover' || !b.p || b.state === 'vanish' || b.state === 'gone' || (b.appear ?? 1) < 0.5) continue;
     const o = out._pool && out._pool[i] ? out._pool[i] : {};
@@ -213,7 +273,7 @@ export function roverGoal(b, room, pad, g, tip = null, budget = null) { // tip =
 const REACH_MAX = 2.4; // 팔을 뻗는 최대 거리(이보다 멀면 출동 없음)
 /** 이 직원 책상에서 바퀴 로봇이 랙(또는 닿는 자리)까지 갈 수 있나 — botStart 가 출동 전에 봄(격자·연결 덩어리는 방마다 기억) */
 export function roverCanGo(ch) {
-  const room = ch.room, r = botRack(room), pad = roverPad(ch);
+  const room = ch.room, r = botRack(room), pad = dockBay(room, 0) || roverPad(ch); // 충전소에서 나감
   if (!r || !pad) return false;
   return roverGoal(ch._rvProbe || (ch._rvProbe = {}), room, pad, { x: r.ax, y: 0, z: r.az, yaw: r.yaw }) != null;
 }
@@ -237,10 +297,22 @@ export function botRelayout(st, book, ver, now) {
 export function makeBotEnv(view, book) {
   const cache = new Map(); // roomId → 장애 목록(이번 프레임)
   const gb = { n: 1 }; // 작업 자리(닿는 자리) 다시 보기 — 프레임마다 하나(배치가 바뀐 프레임에 모든 바퀴 로봇이 격자를 보지 않게)
+  // 바퀴 로봇의 방: 주인 직원의 방(같은 방일 때) — 직원이 떠나도 기억해 둔 방(b._room, 배치가 바뀌면 같은 id 의 새 방)
+  const roomOf = (b, ch) => {
+    if (ch && ch.room && ch.room.id === b.roomId && ch.state !== 'gone') { b._room = ch.room; return ch.room; }
+    const r = b._room;
+    if (!r) return null;
+    const cur = view.roomsById && view.roomsById.get(b.roomId);
+    return cur || (view.roomsById ? null : r);
+  };
   const env = {
     beginFrame(now) { cache.clear(); gb.n = 1; if (now != null) botNavClock(now); }, // now(벽시계) = 바퀴 로봇 격자 미룸 시계
     pad(b) {
       const ch = view.chars.get(b.nodeId);
+      if (b.kind === 'rover') { // 충전소 칸 — 직원이 떠나도(노드 끝·지움) 로봇은 충전소로 돌아간다
+        const room = roomOf(b, ch), bay = room && dockBay(room, b.slot);
+        if (bay) return bay;
+      }
       if (!ch || ch.state === 'gone' || !ch.room || ch.room.id !== b.roomId) return null;
       const d = deskOf(ch);
       if (!d) return null;
@@ -276,7 +348,7 @@ export function makeBotEnv(view, book) {
     /** 길: 바퀴 = 바닥 길찾기 · 탐색 드론 = 순항 고도 · 정찰 드론 = 순항 고도로 창 안쪽을 지나 창밖(올 때 반대) */
     route(b, a, c, back, avoid = null) { // avoid = 피할 원 [{x,z,r}](바퀴 로봇 막힘 풀기 — 못 찾으면 null)
       const ch = view.chars.get(b.nodeId), room = ch && ch.room;
-      if (b.kind === 'rover' && room) return roverRoute(room, a, c, avoid);
+      if (b.kind === 'rover') { const rm = roomOf(b, ch); if (rm) return roverRoute(rm, a, c, avoid); }
       if (b.kind === 'scout') return flightPts(a, c, BOT.CRUISE.scout);
       if (b.kind === 'recon' && room) {
         const w = botWindow(room, ch, hashStr(b.nodeId) + (b.slot || 0) * 3), Y = BOT.CRUISE.recon;
@@ -291,7 +363,7 @@ export function makeBotEnv(view, book) {
     },
     /** 바퀴 로봇 옆 비킴 한도: 길 위 점 (x,z) 에서 옆 방향 (sx,sz) 로 want(≥0) 만큼 비켜도 차체가 가구·벽에 닿지 않는 최대 거리 */
     sideFree(b, x, z, sx, sz, want, fx = 0, fz = 0) {
-      const ch = view.chars.get(b.nodeId), room = ch && ch.room;
+      const ch = view.chars.get(b.nodeId), room = b.kind === 'rover' ? roomOf(b, ch) : ch && ch.room;
       if (!room || want <= 0) return want;
       const far = SIDE_AHEAD[SIDE_AHEAD.length - 1], R = BOT_BODY + want + far;
       const clr = navClearNear(room, x, z, R + 0.05); // 둘레 상자만(큰 사무실 상자 수백)

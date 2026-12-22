@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normDim, initialDim, renderer2dFor, DIMS, DEFAULT_DIM, RENDERERS_2D } from '../renderers.js';
+import { normDim, initialDim, renderer2dFor, has2d, dimFor, DIMS, DEFAULT_DIM, RENDERERS_2D } from '../renderers.js';
 import {
   FLAT, capDpr, toScreen, toWorld, zoomAt, panBy, camScale, boxCenterXZ, fitNeed, fitMinD, flyPose, dampTo,
   pickNearest, hexPoints, bezPrefix, cardOffset, cardPx, ctxRingTone, tickInterval,
@@ -16,7 +16,7 @@ import { islandLabelHtml } from '../overview/island-label.mjs';
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
-test('차원: 정규화·처음 값(URL 우선·저장값·기본 3D)·2D 로더(세 표현 모두 2D 판, 모르는 id 만 Flow 2D + 준비 중)', () => {
+test('차원: 정규화·처음 값(URL 우선·저장값·기본 3D)·2D 로더(Flow·Planet 만 2D 판, 복셀 계열·모르는 id 는 null) · dimFor', () => {
   assert.deepEqual(DIMS, ['3d', '2d']);
   assert.equal(DEFAULT_DIM, '3d');
   for (const x of ['2d', '2D', ' 2d ', '2', 'flat', 'low']) assert.equal(normDim(x), '2d', x);
@@ -27,10 +27,21 @@ test('차원: 정규화·처음 값(URL 우선·저장값·기본 3D)·2D 로더
   assert.equal(initialDim('3d', '2d'), '3d', 'URL 이 저장값보다 우선');
   assert.equal(initialDim('2d', '3d'), '2d');
   assert.equal(initialDim('zz', '2d'), '2d', '모르는 URL 값은 무시');
-  assert.equal(renderer2dFor('flow').pending, null);
-  assert.equal(renderer2dFor('flow').load, RENDERERS_2D.flow);
-  for (const m of ['planet', 'voxel']) { const r = renderer2dFor(m); assert.equal(r.pending, null, m); assert.equal(r.load, RENDERERS_2D[m]); }
-  const u = renderer2dFor('zzz'); assert.equal(u.pending, 'zzz'); assert.equal(u.load, RENDERERS_2D.flow);
+  // 2D 판은 Flow·Planet 만 — 복셀 계열(voxel·lab·studio)은 3D 만
+  assert.deepEqual(Object.keys(RENDERERS_2D).sort(), ['flow', 'planet']);
+  for (const m of ['flow', 'planet']) {
+    const r = renderer2dFor(m);
+    assert.equal(r.load, RENDERERS_2D[m], m); assert.equal(r.base, m); assert.equal('pending' in r, false, m + ': 준비 중 표시 없음');
+    assert.equal(has2d(m), true, m);
+  }
+  for (const m of ['voxel', 'lab', 'studio', 'zzz']) { assert.equal(renderer2dFor(m), null, m); assert.equal(has2d(m), false, m); }
+  assert.equal(dimFor('voxel', '2d'), '3d'); assert.equal(dimFor('lab', '2d'), '3d'); assert.equal(dimFor('studio', '2d'), '3d');
+  assert.equal(dimFor('flow', '2d'), '2d'); assert.equal(dimFor('planet', '2d'), '2d');
+  assert.equal(dimFor('flow', '3d'), '3d'); assert.equal(dimFor('flow', null), '3d');
+  // app.js 배선: 고를 때 dimFor, 처음 값이 복셀 계열 + 2D 면 Flow 로
+  const app = readFileSync(path.join(WEB, 'app.js'), 'utf8');
+  assert.ok(app.includes('dimFor(next, nextDim || dimPref)'), 'app.js: 표현을 바꿀 때 dimFor');
+  assert.ok(app.includes('if (!has2d(viewMode)) viewMode = DEFAULT_RENDERER;'), 'app.js: 2D 처음 값은 2D 판 있는 표현으로');
 });
 
 test('2D 카메라: 세계↔화면 왕복, 커서 아래 점을 지키는 줌, 끌기, D 범위', () => {
@@ -154,7 +165,7 @@ function staticClosure(entry) {
 }
 
 test('2D 경로는 three.js 를 정적으로 끌어오지 않는다(app.js·2D 표현·2D 카메라) — 3D 는 동적 import 로만', () => {
-  for (const e of ['app.js', 'flat/flow2d.js', 'flat/planet2d.js', 'flat/voxel2d.js', 'flat/camera2d.js']) {
+  for (const e of ['app.js', 'flat/flow2d.js', 'flat/planet2d.js', 'flat/camera2d.js']) {
     const { bare } = staticClosure(e);
     assert.deepEqual(bare, [], `${e}: ${bare.join(', ')}`);
   }

@@ -25,8 +25,8 @@ const AUX_OFF = [[1.5, 0], [-1.5, 0], [1.5, 1.6], [-1.5, 1.6]];
 const AUX_MAX = 4;
 const RACK_X0 = 3, RACK_DX = 0.9, RACK_PER_ROW = 8, RACK_Z0 = -8.4, RACK_DZ = 1.4;
 const SCREEN_Z = [-5.4, -3.8, -2.2, -0.6], SCREEN_Y = [0.78, 1.48];
-const MEET_SEAT_X = [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5];
-const MEET_TABLE_STEP = 4.2;
+export const MEET_SEAT_X = [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5];
+export const MEET_TABLE_STEP = 4.2;
 const ROW_GAP = 12;               // 별관 줄 사이 간격
 const STEP_X = 28, STEP_X_MEET = 46;
 export const DOOR_X = 7.8;        // 출입문 중심(앞 오른쪽)

@@ -5,10 +5,11 @@ import {
   TIRED, shownStage, tiredOff, tiredMode, tiredAct, applyTired, applyRelief, heatParticles, glowLevel, flushOf, TiredBook,
   heatHueOf, bodyTintOf, floorHeatOf, farBoost, FAR_MAX,
 } from '../voxel/vx-heat-core.mjs';
-import { HOT_H, CRIT_H, heatOfPct } from '../heat-core.mjs';
+import { HOT_H, CRIT_H, heatOfEff, winPctOf } from '../heat-core.mjs';
 import { Character } from '../voxel/character-core.mjs';
 
-const node = (pct, status = 'active', kind = 'subagent') => ({ id: 'n', kind, status, meta: pct == null ? {} : { ctx: { used: pct * 2000, limit: 200000, pct } } });
+// pct 는 autocompact 기준 대비 % — meta.ctx.pct(창 대비)는 winPctOf 로 바꿔 넣는다
+const node = (pct, status = 'active', kind = 'subagent') => { const w = pct == null ? null : winPctOf(pct); return { id: 'n', kind, status, meta: pct == null ? {} : { ctx: { used: w * 2000, limit: 200000, pct: w } } }; };
 const basePose = () => ({ legL: 0, legR: 0, armL: -0.06, armR: -0.06, rollL: 0, rollR: 0, lean: 0, headP: 0, headY: 0 });
 const parts = () => Array.from({ length: TIRED.PART_CAP }, () => ({}));
 
@@ -78,12 +79,12 @@ test('자세: 단계가 오를수록 구부정, 걷기는 덜, 식을 때 기지
 test('입자: 데움 30%↑ 옅은 김 한 덩이·50%↑ 둘 · 과열은 김 · 위험은 연기·땀·불티 · 상한 · 움직임 줄이기면 정지 김만', () => {
   const P = parts();
   assert.equal(heatParticles({ on: true, stage: 0, heat: 0, act: 'none', burst: -1 }, 1, 3, false, P), 0);
-  assert.equal(heatParticles({ on: true, stage: 1, heat: heatOfPct(40), act: 'none', burst: -1 }, 1, 3, true, P), 1, '30%↑ 김 한 덩이(멀리서도 보이게)');
+  assert.equal(heatParticles({ on: true, stage: 1, heat: heatOfEff(40), act: 'none', burst: -1 }, 1, 3, true, P), 1, '30%↑ 김 한 덩이(멀리서도 보이게)');
   assert.equal(P[0].type, 'steam');
-  assert.equal(heatParticles({ on: true, stage: 1, heat: heatOfPct(55), act: 'none', burst: -1 }, 1, 3, true, P), TIRED.WISP_N, '50%↑ 둘');
-  const nw = heatParticles({ on: true, stage: 1, heat: heatOfPct(55), act: 'none', burst: -1 }, 1, 3, false, P);
+  assert.equal(heatParticles({ on: true, stage: 1, heat: heatOfEff(55), act: 'none', burst: -1 }, 1, 3, true, P), TIRED.WISP_N, '50%↑ 둘');
+  const nw = heatParticles({ on: true, stage: 1, heat: heatOfEff(55), act: 'none', burst: -1 }, 1, 3, false, P);
   assert.ok(nw >= 1 && nw <= TIRED.WISP_N && P.slice(0, nw).every((p) => p.type === 'steam' && p.a <= 0.18), '50%↑ 옅은 김');
-  assert.ok(heatParticles({ on: true, stage: 1, heat: heatOfPct(55), act: 'none', burst: -1 }, 1, 3, true, P) >= 1, '움직임 줄이기도 고정 김');
+  assert.ok(heatParticles({ on: true, stage: 1, heat: heatOfEff(55), act: 'none', burst: -1 }, 1, 3, true, P) >= 1, '움직임 줄이기도 고정 김');
   const n2 = heatParticles({ on: true, stage: 2, heat: 0.5, act: 'none', burst: -1 }, 1, 3, false, P);
   assert.ok(n2 >= 2 && P.slice(0, n2).some((p) => p.type === 'steam'));
   const n3 = heatParticles({ on: true, stage: 3, heat: 0.95, act: 'none', burst: 0.3 }, 1, 3.3, false, P);
@@ -96,7 +97,7 @@ test('입자: 데움 30%↑ 옅은 김 한 덩이·50%↑ 둘 · 과열은 김 �
   assert.equal(r1, r2); assert.deepEqual(P.slice(0, r2).map((p) => ({ ...p })), snap1, '움직임 줄이기 = 시각과 무관한 정지 표시');
   for (const p of snap1) assert.ok(p.type === 'smoke');
   assert.ok(glowLevel({ on: true, stage: 3, heat: 1 }, 0, true) > glowLevel({ on: true, stage: 2, heat: 0.5 }, 0, true));
-  const gw = glowLevel({ on: true, stage: 1, heat: heatOfPct(40) }, 0, false);
+  const gw = glowLevel({ on: true, stage: 1, heat: heatOfEff(40) }, 0, false);
   assert.ok(gw > 0.1 && gw < glowLevel({ on: true, stage: 2, heat: HOT_H }, 0, true), '데움 = 옅은 호박 열기(과열보다 약하게)');
   assert.ok(flushOf({ on: true, stage: 1, heat: 0.1 }) > 0 && flushOf({ on: true, stage: 1, heat: 0.1 }) < flushOf({ on: true, stage: 2, heat: 0.6 }));
   assert.ok(flushOf({ on: true, stage: 3, heat: 1 }) > flushOf({ on: true, stage: 2, heat: 0.5 }));
@@ -149,7 +150,7 @@ test('걸음 배율: 지친 직원은 같은 시간에 덜 걷는다', () => {
 });
 
 test('멀리서 읽히는 신호: 단계색·옷 물듦·바닥 열기 원·거리 배율 — 30→70% 점점 진하고 70·90% 경계에서 한 단', () => {
-  const H = (pct) => { const heat = heatOfPct(pct); return { on: true, heat, stage: shownStage(heat, pct >= 30 ? 1 : 0) }; };
+  const H = (pct) => { const heat = heatOfEff(pct); return { on: true, heat, stage: shownStage(heat, pct >= 30 ? 1 : 0) }; };
   const off = { on: false, heat: 0.9, stage: 3 };
   assert.equal(heatHueOf(off), 0); assert.equal(bodyTintOf(off), 0); assert.equal(floorHeatOf(off, 0, true).a, 0);
   // 단계색: 호박 → 주황 → 빨강(단조 증가, 0..1)
