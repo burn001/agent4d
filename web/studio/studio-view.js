@@ -9,10 +9,11 @@
 // 삶: studio-life-core Life(기분·수다·박수·토닥·콧노래) → 몸짓·표정·몸 돌리기·감정 아이콘(스프라이트)
 // 직원 고르기(cast-pref): 'people' 이면 동물 대신 사람 직원(people.js — Kenney Mini Characters, 같은 studioAct → personPlan)
 //        다크 테마 탁상 조명(studio-lamps.js — 켜진 갓·빛 웅덩이 + 가까운 스탠드 몇 개에만 진짜 빛)
+// 책상 세트(studio-desks.js·desk-core.mjs): 둥근 나무 책상·버섯 스탠드·머그·새싹 화분·아치 발판 모델
 import * as THREE from 'three';
 import { VoxelView } from '../voxel/office.js';
 import { t as _t } from '../i18n.mjs';
-import { solve } from './rig-core.mjs';
+import { solve, FAR_BONES } from './rig-core.mjs';
 import { Animator } from './motion-core.mjs';
 import { Face, exprOf } from './face-core.mjs';
 import { StudioCrowd } from './studio-crowd.js';
@@ -29,17 +30,18 @@ import { studioCast, onStudioCast } from './cast-pref.mjs';
 import { studioShadows, onStudioShadows } from './shadow-pref.mjs'; // 그림자(기본 켬)
 import { SHADOW_MAP, SUN, fitShadow } from './shadow-core.mjs';
 import { StudioLamps } from './studio-lamps.js';
-import { lampSpot, LAMP_HEX } from './lamp-core.mjs';
-import { roomFrame, endXf } from '../voxel/props.js';
+import { StudioDesks } from './studio-desks.js'; // 책상 세트 모델
+import { deskSpots, splitProps, DESK_SIZE, LAMP } from './desk-core.mjs';
+import { deskProps } from '../voxel/vx-effort-core.mjs';
+import { roomFrame, endXf, buildRoomStatic, drawDeskProps } from '../voxel/props.js';
 import { toWorld } from '../voxel/xf.mjs';
 
 const GREY = new THREE.Color(0x9aa0a8), HEAT = new THREE.Color(0xff6a3d);
-const STOOL = new THREE.Color(0xc89a6a), STOOL_TOP = new THREE.Color(0xe0b88a), STOOL_DARK = new THREE.Color(0x8a6444);
 const _ray = { o: [0, 0, 0], d: [0, 0, 0] };
 const WALKING = new Set(['walk', 'leave', 'enter']);
 const EMOTE_CAP = 32;
 const PERSON_SCALE = PERSON_H / MODEL_H;
-const LAMP_C = new THREE.Color(LAMP_HEX), LAMP_OFF = new THREE.Color(0xe9e2d4), LAMP_METAL = new THREE.Color(0x3a3d45);
+const _lampC = new THREE.Color();
 
 /** 감정 아이콘 텍스처(흰 말풍선 원 + 기호, 테마와 무관하게 읽히게) */
 function emoteTexture(name) {
@@ -101,8 +103,11 @@ export class StudioView extends VoxelView {
     this.people.setShadows(true);
     this._ppl = new Map(); // ch.id → { model, mk, stool, stK, lift, dyaw, lx, lz, lt, seen, seed }
     this.cast = studioCast();
-    this._offCast = onStudioCast((c) => { this.cast = c; this._crit.clear(); this._ppl.clear(); if (this.people) this.people.hideAll(); });
+    if (this.cast === 'people') this.people.ensure(); // 고를 때만 받음(다 받을 때까지 동물)
+    this._offCast = onStudioCast((c) => { this.cast = c; this._crit.clear(); this._ppl.clear(); if (this.people) { this.people.hideAll(); if (c === 'people') this.people.ensure(); } });
     this.lamps = new StudioLamps(this.scene);
+    this.desks = new StudioDesks(this.scene);
+    this.desks.setTheme(!!(this.tokens && this.tokens.isLight));
     this.lamps.setDark(!(this.tokens && this.tokens.isLight));
     // 그림자: 해(DirectionalLight) 하나만. 끄면 그림자 패스가 아예 돌지 않는다(비용 0)
     this.dir.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP); this.dir.shadow.bias = -0.0004;
@@ -143,6 +148,7 @@ export class StudioView extends VoxelView {
     const L = this.tokens && this.tokens.isLight;
     if (this.hemi) { this.hemi.color.set(L ? 0xfff3e2 : 0xd2ccf2); this.hemi.groundColor.set(L ? 0xcdbfa8 : 0x231c2c); }
     if (this.dir) { this.dir.color.set(L ? 0xffe8c8 : 0xffd9b0); this.dir.intensity = L ? 1.65 : 1.3; }
+    if (this.desks) this.desks.setTheme(!!L);
     if (this.lamps) this.lamps.setDark(!L); // 탁상 조명은 다크 테마에서만
     if (!L && this.hemi) this.hemi.intensity *= 0.82; // 밤 사무실을 조금 어둡게 — 스탠드 빛이 읽히게
   }
@@ -173,10 +179,9 @@ export class StudioView extends VoxelView {
 
   /** 눈높이 = 동물 눈(발판) — 1인칭 시점(pov.js)·시선 점이 ch.headY 를 씀 */
   _look(ch) {
-    const L = super._look(ch);
     const c = this._entry(ch);
     ch.headExtra = c.mk.eye + c.lift - 1.55;
-    return L;
+    return null; // 복셀 옷(super._look)은 폴리 스튜디오가 쓰지 않음 — _drawChar 가 look 을 보지 않는다
   }
 
   /** 말풍선 높이 = 귀·머리 장식 꼭대기 위(토끼 귀가 말풍선을 뚫지 않게) */
@@ -205,10 +210,11 @@ export class StudioView extends VoxelView {
     this._now = now;
     this._dir = this.life.step(this._lifeList(), now);
     this.crowd.begin(); this._drawn.length = 0; this._emoN = 0;
-    this.people.begin(); this.lamps.begin();
+    this.people.begin(); this.lamps.begin(); this.desks.begin();
     super._drawDynamic(now, dt);
     this.crowd.end();
     this.people.end(now);
+    this.desks.end();
     this.lamps.end(this.camera.position, Math.min(0.1, Math.max(0, now - (this._lampAt ?? now)))); this._lampAt = now;
     for (let i = this._emoN; i < EMOTE_CAP; i++) this._emo[i].visible = false;
     if (now - this._gcAt > 5) { // 떠난 사람 정리
@@ -244,10 +250,11 @@ export class StudioView extends VoxelView {
     c.lift = c.stool * c.stK * k;
     const P = c.an.update(dtc, { loco: act.loco, speed: act.speed, gesture: act.gesture, mood: { v: act.expr.v, e: act.expr.e }, look: [0, 0], turnRate: 0 });
     const y0 = this._floorY(ch) || 0, y = y0 + c.lift, sc = STUDIO_SCALE * k;
-    solve(c.C.skel, P, c.W, { x: ch.pos.x, z: ch.pos.z, yaw: c.dyaw, y, scale: sc });
-    if (c.stK > 0.02 && !far) this._stool(L, ch, y0, c.stool * c.stK * k, c.dyaw);
+    if (c.stK > 0.02 && !far) this._stool(ch, y0, c.stool * c.stK * k, c.dyaw);
     const cp = this.camera.position;
-    const lod = lodOf(Math.hypot(ch.pos.x - cp.x, cp.y - y, ch.pos.z - cp.z), far);
+    const lod = lodOf(Math.hypot(ch.pos.x - cp.x, cp.y - y, ch.pos.z - cp.z), far), B = this._base || (this._base = {});
+    B.x = ch.pos.x; B.z = ch.pos.z; B.yaw = c.dyaw; B.y = y; B.scale = sc;
+    solve(c.C.skel, P, c.W, B, lod === 'far' ? FAR_BONES : undefined); // 멀면 그릴 뼈만
     // 색 섞기: 실패(빨강) · 떠남(회색) · 과열(주황) — 복셀 옷 물듦과 같은 신호
     let tint = null, tintK = 0;
     if (act.expr.recent === 'fail' && fx.error) { tint = fx.error; tintK = 0.35; }
@@ -284,7 +291,7 @@ export class StudioView extends VoxelView {
     c.stK = Math.max(0, Math.min(1, c.stK + (onDesk ? 1 : -1) * dtc / 0.25));
     c.lift = c.stool * c.stK * k;
     const y0 = this._floorY(ch) || 0, y = y0 + c.lift, sc = PERSON_SCALE * k;
-    if (c.stK > 0.02 && !far) this._stool(L, ch, y0, c.stool * c.stK * k, c.dyaw);
+    if (c.stK > 0.02 && !far) this._stool(ch, y0, c.stool * c.stK * k, c.dyaw);
     let tint = null, tintK = 0;
     if (act.expr.recent === 'fail' && fx.error) { tint = fx.error; tintK = 0.35; }
     else if (ch.state === 'leave' || ch.vanishT0 != null) { tint = GREY; tintK = 0.3; }
@@ -299,55 +306,49 @@ export class StudioView extends VoxelView {
     }
   }
 
-  /** 탁상 스탠드(직원 책상 + 팀장 책상) — 상자 묶음으로 몸체, 다크 테마에서 켜진 갓·빛 웅덩이·진짜 빛(lamps) */
+  /** 방 정적 그림 — 책상만 시안 모델(StudioDesks), 나머지는 복셀 오피스 그대로 */
+  _buildRoom(r, b, o) {
+    if (!this._deskOpen) { this._deskOpen = true; this.desks.beginStatic(); }
+    buildRoomStatic(r, this.pal, b, { ...o, desk: (kind, x, z, k) => this.desks.desk(kind, x, z, k, b.lit.xf) });
+  }
+  _rebuildStatic() {
+    const sig = this.staticSig; this._deskOpen = false;
+    super._rebuildStatic();
+    if (this.staticSig === sig) return;
+    if (!this._deskOpen) this.desks.beginStatic(); // 방이 하나도 없음 → 비움
+    this.desks.endStatic();
+  }
+  _moreBatches() { return this.desks ? this.desks.all : []; }
+  /** 상자 소품은 _drawRoomDesks 가 모델 소품과 함께 그린다 */
+  _deskPropsAt() { return 0; }
+
+  /** 책상 위: 버섯 스탠드·머그·화분 모델 + 서류·캔(상자). 다크 테마에선 켜진 갓·빛 웅덩이·진짜 빛(lamps) */
   _drawRoomDesks(r0, B, now) {
     super._drawRoomDesks(r0, B, now);
     if (this._farAll) return;
-    const r = roomFrame(r0, B), dark = this.lamps.dark, xf = r0.xf && r0.local ? r0.xf : null;
-    const one = (id, ch, x, z, hw, key) => {
-      const es = this._effState(id, now);
-      const on = !!ch && ch.state !== 'gone' && ch.state !== 'leave';
-      if (es && es.level >= 3) { // effort 스탠드가 이미 있음(— 오른쪽 뒤, 갓은 이미 켜짐): 진짜 빛만 그 자리에
-        if (dark && on) { const bu = -(hw - 0.18) + 0.07, w = toWorld(xf, x + bu, z + 0.15), pw = toWorld(xf, x + bu + 0.1, z + 0.01); this.lamps.add(key, w.x, DESK_TOP + 0.41, w.z, pw.x, DESK_TOP + 0.004, pw.z, 0, 1); }
-        return;
-      }
-      const S = lampSpot(hw), Lb = B.lit, Gb = B.glow;
-      // 직원은 +z 를 봄: 왼쪽 축 = +x, 앞 = +z (vx-effort-core leftAxis(0, 1))
-      const px = x + S.pole.u, pz = z + S.pole.v, top = DESK_TOP;
-      Lb.box(px, top + 0.012, pz, 0.14, 0.024, 0.12, LAMP_METAL, 0, id);           // 받침
-      Lb.box(px, top + 0.22, pz, 0.03, 0.4, 0.03, LAMP_METAL, 0, id);              // 기둥
-      const sx = x + S.shade.u, sz = z + S.shade.v, sy = top + S.shade.y;
-      Lb.box((px + sx) / 2, top + 0.42, (pz + sz) / 2, Math.abs(px - sx) + 0.03, 0.025, 0.03 + Math.abs(pz - sz), LAMP_METAL, 0, id); // 팔
-      Lb.box(sx, sy + 0.035, sz, 0.17, 0.06, 0.13, LAMP_OFF, 0, id); // 갓
-      if (dark && on) {
-        Gb.box(sx, sy - 0.002, sz, 0.13, 0.012, 0.09, LAMP_C, 0, id);              // 켜진 전구(갓 밑)
-        const w = toWorld(xf, sx, sz), pw = toWorld(xf, x + S.pool.u, z + S.pool.v);
-        this.lamps.add(key, w.x, sy, w.z, pw.x, top + 0.004, pw.z, S.pool.r, 1);
-      }
+    const r = roomFrame(r0, B), dark = this.lamps.dark, xf = B.lit.xf, D = this.desks, top = DESK_TOP;
+    const one = (kind, id, x, z, key) => {
+      const ch = this.chars.get(id), on = !!ch && ch.state !== 'gone' && ch.state !== 'leave';
+      const es = on ? this._effState(id, now) : null, S = deskSpots(kind), hw = DESK_SIZE[kind].w / 2;
+      const P = splitProps(es ? deskProps(es.level, { hw, lampAt: kind === 'lead' ? S.lamp : null }) : null, es ? es.level : 0, S);
+      if (P.items.length) drawDeskProps(B.lit, B.glow, { items: P.items, boxes: P.items.length }, x, z, 0, 1, top, this.pal, 0, es.ghost);
+      for (const m of P.mugs) D.put('mug', x + m.u, top, z + m.v, { xf, id });
+      if (P.plant) D.put('plant', x + S.plant.u, top, z + S.plant.v, { xf, id, ry: ch ? (ch.hash % 628) / 100 : 0 });
+      const lx = x + S.lamp.u, lz = z + S.lamp.v, lit = on && (dark || !!P.lamp);
+      D.put('stem', lx, top, lz, { xf, id });
+      D.put(lit ? 'glow' : 'shade', lx, top + LAMP.stem, lz, { xf, id, c: lit ? _lampC.set(P.lamp || LAMP.on) : undefined });
+      if (!dark || !on) return;
+      const w = toWorld(xf, lx, lz), pw = toWorld(xf, x + S.pool.u, z + S.pool.v);
+      // 진짜 빛은 갓 위쪽(LAMP.light)에 둠 — 갓 바로 밑이면 상판이 하얗게 탐. effort 스탠드는 빛 웅덩이가 소품에 있음
+      this.lamps.add(key, w.x, top + LAMP.light, w.z, pw.x, top + 0.004, pw.z, P.lamp ? 0 : S.pool.r, 0.6);
     };
-    if (r.leadDesk && dark) { // 팀장 책상엔 정적 스탠드가 이미 있음(props.js) — 갓 밑 전구만 켜고 빛을 줌
-      const id = r0.ownerId, ch = this.chars.get(id), es = this._effState(id, now);
-      if (ch && ch.state !== 'gone' && ch.state !== 'leave') {
-        const bx = r.leadDesk.x + 0.67, bz = r.leadDesk.z - 0.15, by = DESK_TOP + 0.37;
-        if (!(es && es.level >= 3)) B.glow.box(bx, by, bz, 0.12, 0.012, 0.08, LAMP_C, 0, id); // effort 스탠드면 이미 켜짐
-        const w = toWorld(xf, bx, bz), pw = toWorld(xf, bx - 0.25, bz - 0.05);
-        this.lamps.add(r0.id + ':lead', w.x, by, w.z, pw.x, DESK_TOP + 0.004, pw.z, 0.4, 1);
-      }
-    }
-    for (const d of r.desks) if (d.occupant) one(d.occupant, this.chars.get(d.occupant), d.x, d.z, d.aux ? 0.55 : 0.65, r0.id + ':' + d.x + ',' + d.z);
+    if (r.leadDesk) one('lead', r0.ownerId, r.leadDesk.x, r.leadDesk.z, r0.id + ':lead');
+    for (const d of r.desks) if (d.occupant) one(d.aux ? 'aux' : 'staff', d.occupant, d.x, d.z, r0.id + ':' + d.x + ',' + d.z);
     endXf(B);
   }
 
-  /** 나무 발판(칸마다 한 단 — 앞쪽 단이 낮은 계단꼴) */
-  _stool(L, ch, y0, h, yaw) {
-    const steps = Math.max(1, Math.round(h / 0.14)), sh = h / steps, w = 0.56;
-    const fx = Math.sin(yaw), fz = Math.cos(yaw);
-    for (let i = 0; i < steps; i++) {
-      const top = y0 + sh * (steps - i), dep = 0.46 - i * 0.12, off = -i * 0.06; // 뒤 단이 가장 높고 앞으로 갈수록 낮게
-      L.box(ch.pos.x + fx * off, y0 + (top - y0) / 2, ch.pos.z + fz * off, w, top - y0 - 0.025, dep, i === 0 ? STOOL : STOOL_DARK, yaw, ch.id);
-      L.box(ch.pos.x + fx * off, top - 0.0125, ch.pos.z + fz * off, w + 0.02, 0.025, dep + 0.02, STOOL_TOP, yaw, ch.id);
-    }
-  }
+  /** 발판(아치 모델) — 높이만 늘여 1～3단 키를 맞춤 */
+  _stool(ch, y0, h, yaw) { this.desks.put('stool', ch.pos.x, y0, ch.pos.z, { ry: yaw, sy: h, id: ch.id }); }
 
   _emote(name, x, y, z) {
     if (this._emoN >= EMOTE_CAP) return;
@@ -368,7 +369,11 @@ export class StudioView extends VoxelView {
       const s = rayCapsule(_ray.o, _ray.d, p.x, p.y, p.z, p.h, p.r);
       if (s >= 0 && s < bs) { bs = s; best = p.id; }
     }
-    return best || super.pick(clientX, clientY);
+    if (best) return best;
+    const id = super.pick(clientX, clientY);
+    if (id) return id;
+    for (const b of this.desks.all) { const q = b.n ? this._pickIn(b) : null; if (q) return q; } // 자기 자리 소품·발판
+    return null;
   }
 
   dispose() {
@@ -378,6 +383,7 @@ export class StudioView extends VoxelView {
     if (this._offShadow) { this._offShadow(); this._offShadow = null; }
     if (this.people) { this.people.dispose(); this.people = null; }
     if (this.lamps) { this.lamps.dispose(); this.lamps = null; }
+    if (this.desks) { this.desks.dispose(); this.desks = null; }
     if (this._emoMat) { for (const m of Object.values(this._emoMat)) { if (m.map) m.map.dispose(); m.dispose(); } this._emoMat = null; }
     if (this._emoGroup) { this.scene.remove(this._emoGroup); this._emoGroup = null; }
     super.dispose();

@@ -49,8 +49,9 @@ function ghostMaterial(src) {
 
 /** 상자 묶음 1개 = draw call 1개. 용량이 차면 두 배로 다시 만든다(드묾). */
 export class BoxBatch {
-  constructor(material, cap = 1024, parent = null) {
+  constructor(material, cap = 1024, parent = null, geo = UNIT_BOX) {
     this.material = material;
+    this.geo = geo; // 상자 대신 다른 단위 형상(폴리 스튜디오 책상 세트) — 형상은 만든 쪽이 치움
     this.parent = parent;
     this.owners = [];
     this.n = 0;
@@ -58,7 +59,7 @@ export class BoxBatch {
   }
   _alloc(cap) {
     const old = this.mesh;
-    const mesh = new THREE.InstancedMesh(UNIT_BOX, this.material, cap);
+    const mesh = new THREE.InstancedMesh(this.geo, this.material, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -84,7 +85,7 @@ export class BoxBatch {
   setFade(fn, bg) { this.fade = fn || null; if (bg) this.fadeBg = bg; }
   _ghostAlloc(cap) {
     const old = this.ghost;
-    const geo = UNIT_BOX.clone();
+    const geo = this.geo.clone();
     const alpha = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iAlpha', alpha);
     const mesh = new THREE.InstancedMesh(geo, old ? old.mesh.material : ghostMaterial(this.material), cap);
@@ -204,8 +205,9 @@ function rnd(seed) { let s = seed >>> 0 || 1; return () => { s = (s * 1103515245
  * 칸막이는 유리(반투명) + 얇은 프레임·기둥, 창 벽(windowWall)은 바깥 커튼월 = 창밖 하늘.
  * band = 세션 색(높은 벽 윗면 띠·문 위 띠·문 밖 깔개)
  * art = 작업 대상 층이 켜짐 — 창밖 풍경 판을 그리지 않고 창 벽도 다른 칸막이와 같은 투명 유리(벽 바깥 띠의 가구가 늘 같은 모습으로 보이게)
+ * desk(kind, x, z, k) = 책상을 상자 대신 그릴 함수(폴리 스튜디오 — 팀장 스탠드·화분도 그쪽이 그림). kind 'lead'|'staff'|'aux', k = 밝기 배율. null = 상자 책상
  */
-export function buildRoomStatic(room0, pal, b, { dim = false, band = null, cam = undefined, art = false } = {}) {
+export function buildRoomStatic(room0, pal, b, { dim = false, band = null, cam = undefined, desk = null, art = false } = {}) {
   const xf = room0.xf;
   const room = roomFrame(room0, b);
   const L = b.lit, G = b.glow, Q = b.glass || b.lit;
@@ -263,7 +265,7 @@ export function buildRoomStatic(room0, pal, b, { dim = false, band = null, cam =
     L.box(dx, dh + 0.14, frontZ, 1.9, 0.16, T + 0.08, C(band));
     L.box(dx, -0.02, zf + 1.0, 1.9, 0.06, 1.3, C(band));
   }
-  if (room.type === 'office') buildOfficeFurniture(room, pal, b, C, ww);
+  if (room.type === 'office') buildOfficeFurniture(room, pal, b, C, ww, desk && ((kind, x, z) => desk(kind, x, z, k)));
   else buildMeetingFurniture(room, pal, b, C);
   endXf(b);
 }
@@ -302,6 +304,11 @@ function skyWall(L, G, xa, xb, z, inward, pal, C) {
   L.box(cx, H + 0.03, z, len + 0.1, 0.08, 0.16, C(pal.glassFrame));
 }
 
+/** 상판 뒤쪽 홀로그램 발광대 빛줄(꺼진 색) */
+function deskStrip(G, x, z, wide, d, pal, C) {
+  G.box(x, DESK_TOP + 0.008, z + d / 2 - 0.12, wide * 0.55, 0.012, 0.05, C(_c.copy(pal.emitter).multiplyScalar(pal.isLight ? 0.55 : 0.32)));
+}
+
 /** 스탠딩 데스크: 상판·앞 모서리·T 다리 둘·발판 + 홀로그램 발광대(상판 뒤쪽, 옅게 — 켜지면 동적 빛이 덮음) */
 function standDesk(L, G, x, z, pal, C, wide = 1.3, lead = false) {
   const d = lead ? 0.9 : 0.7, y = DESK_TOP;
@@ -313,7 +320,7 @@ function standDesk(L, G, x, z, pal, C, wide = 1.3, lead = false) {
     L.box(lx, 0.02, z, 0.1, 0.04, d - 0.08, C(pal.deskLeg));
   }
   if (lead) L.box(x, y * 0.5, z + d / 2 - 0.05, wide - 0.4, 0.5, 0.04, C(pal.deskLeg)); // 앞 가림판
-  G.box(x, y + 0.008, z + d / 2 - 0.12, wide * 0.55, 0.012, 0.05, C(_c.copy(pal.emitter).multiplyScalar(pal.isLight ? 0.55 : 0.32)));
+  deskStrip(G, x, z, wide, d, pal, C);
   // 홀로그램 발광대 받침(작은 검은 받침)
   L.box(x, y + 0.004, z + d / 2 - 0.12, wide * 0.62, 0.01, 0.1, C(pal.deskLeg));
 }
@@ -356,12 +363,15 @@ function toolbox(L, x, z, pal, C) {
   L.box(x, 0.98, z, 0.3, 0.05, 0.06, C(pal.metalDark)); // 손잡이
 }
 
-function buildOfficeFurniture(room, pal, b, C, wwall = 'back') {
+function buildOfficeFurniture(room, pal, b, C, wwall = 'back', desk = null) {
   const L = b.lit, G = b.glow;
   const o = room.origin, zb = o.z - 9, ext = room.ext;
   const F = OFFICE_FX;
   // 팀장 책상 + 직원 책상(빈 자리도 그림) — 스탠딩 데스크
-  if (room.leadDesk) {
+  if (desk) {
+    if (room.leadDesk) { desk('lead', room.leadDesk.x, room.leadDesk.z); deskStrip(G, room.leadDesk.x, room.leadDesk.z, 2.0, 0.9, pal, C); }
+    for (const d of room.desks) { desk(d.aux ? 'aux' : 'staff', d.x, d.z); deskStrip(G, d.x, d.z, d.aux ? 1.1 : 1.3, 0.7, pal, C); }
+  } else if (room.leadDesk) {
     standDesk(L, G, room.leadDesk.x, room.leadDesk.z, pal, C, 2.0, true); // 외부 작업 구역은 팀장 책상 없음
     // 책상 위 스탠드 조명·작은 화분
     const lx = room.leadDesk.x + 0.75, lz = room.leadDesk.z - 0.15;
@@ -370,7 +380,7 @@ function buildOfficeFurniture(room, pal, b, C, wwall = 'back') {
     L.box(room.leadDesk.x - 0.8, DESK_TOP + 0.08, lz, 0.14, 0.16, 0.14, C(pal.plantPot));
     L.box(room.leadDesk.x - 0.8, DESK_TOP + 0.24, lz, 0.2, 0.18, 0.2, C(pal.plant));
   }
-  for (const d of room.desks) standDesk(L, G, d.x, d.z, pal, C, d.aux ? 1.1 : 1.3);
+  if (!desk) for (const d of room.desks) standDesk(L, G, d.x, d.z, pal, C, d.aux ? 1.1 : 1.3);
   // 배치 장치 작업석(바닥 표시)·대기석(벤치)
   for (const t of room.stools || []) {
     if (t.kind === 'wait') { L.box(t.x, 0.42, t.z, 0.62, 0.08, 0.5, C(pal.wood)); L.box(t.x, 0.2, t.z, 0.08, 0.4, 0.08, C(pal.metalDark)); }

@@ -1,7 +1,7 @@
 // 카메라: OrbitControls + 자동 투어 + 수동 조작 10초 규칙
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STALE_DWELL, isShown, isLive, isBusy, pickBest, shotLost, shotStale, shownAncestor, fitFrame, flightPose, boxCenter, requiredDist, refineFit, FitHold, safeBand, ZOOM, autoFloor, nearestKids, FIT, isFitActive, pickFitIds, PanelMemo, boxCorners, pxToE, shotFitScope, workScore, busyAlt, ShotHold, shotKey, CycleSlots } from './camera-core.mjs';
+import { STALE_DWELL, isShown, isLive, isBusy, pickBest, shotLost, shotStale, shownAncestor, fitFrame, flightPose, boxCenter, requiredDist, refineFit, FitHold, safeBand, ZOOM, autoFloor, nearestKids, FIT, isFitActive, pickFitIds, PanelMemo, boxCorners, pxToE, shotFitScope, workScore, busyAlt, ShotHold, shotKey, CycleSlots, fitReusable } from './camera-core.mjs';
 import { stageInsets } from './screen-insets.js';
 import { bestPose, perspPose, needRepack } from './overview/fill-pack.mjs';
 import { legacyPack } from './overview/pack-view.js';
@@ -592,7 +592,7 @@ export class CameraDirector {
     const pan = view.fitPanels ? view.fitPanels(this._panMap || (this._panMap = new Map())) : null;
     const memo = this._panMemo || (this._panMemo = new PanelMemo());
     const lmemo = this._labMemo || (this._labMemo = new PanelMemo(FIT.LABEL_KEEP));
-    const unit = ((view.container && view.container.clientHeight) || 1) / 2 / Math.tan((this.camera.fov * Math.PI) / 360); // 반화각 탄젠트 1 = 이만큼 px
+    const unit = (view.vh || (view.container && view.container.clientHeight) || 1) / 2 / Math.tan((this.camera.fov * Math.PI) / 360); // 반화각 탄젠트 1 = 이만큼 px
     const labs = view.fitLabels ? view.fitLabels(this._labMap || (this._labMap = new Map())) : null;
     const lanc = this._lanc || (this._lanc = new Map()); // 기억 칸 → 마지막 세계 기준점(노드 기준 오프셋)
     const pts = [];
@@ -644,7 +644,12 @@ export class CameraDirector {
   _fitFrame(sc = null, hold = this.fit) {
     const now = this._now || performance.now() / 1000;
     const key = sc ? (sc.pid || '') + '|' + (sc.sid || '') : 'g' + this._gitSig;
-    if (this._fitCache && this._fitCache.at === now && this._fitCache.key === key) return this._fitCache.f;
+    const c0 = this._fitCache;
+    if (c0 && c0.at === now && c0.key === key) return c0.f;
+    // 머무는 중에는 0.1초마다만 다시 잼(카메라는 어차피 감쇠로 따라감). 비행 중·장면이 바뀐 때는 바로
+    const st = { key, hold, c: hold.c, now, fly: !!this.trans, n: this.view.vis.size, settling: !!this.view.exitSettling, fov: this.camera.fov, aspect: this.camera.aspect,
+      prefs: this._prefs(), h: this.view.vh || 0, min: this.controls ? this.controls.minDistance : 0 };
+    if (fitReusable(c0 && c0.st, st, c0 && c0.f)) return c0.f;
     const pr = this._prefs();
     const fov = (this.camera.fov * Math.PI) / 180;
     const aspect = Math.max(0.4, this.camera.aspect || 1);
@@ -671,7 +676,7 @@ export class CameraDirector {
       hold.step(now, want, here, dmin, dmax, { freeze: !!this.view.exitSettling }); // 퇴장 연출 중엔 줄이지 않고, 끝난 뒤 한 번만
       f = { center: new THREE.Vector3(hold.c.x, hold.c.y, hold.c.z), dist: hold.D, r: want.D * t, n: pts.length };
     }
-    this._fitCache = { at: now, key, f };
+    st.c = hold.c; this._fitCache = { at: now, key, f, st };
     return f;
   }
 
@@ -819,7 +824,7 @@ export class CameraDirector {
   /** 가로 맞춤 비율: 양 끝 노드 밖으로 나간 라벨 폭만큼 좁힘(0.6～1) */
   _labelKx() {
     const v = this.view, lr = v.labelReserve ? v.labelReserve() : null;
-    const W = (v.container && v.container.clientWidth) || 1;
+    const W = v.vw || (v.container && v.container.clientWidth) || 1;
     return lr ? Math.max(0.6, 1 - (2 * Math.max(lr.left || 0, lr.right || 0)) / W) : 1;
   }
 

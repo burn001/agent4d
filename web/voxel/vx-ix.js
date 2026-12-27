@@ -87,7 +87,7 @@ export class VxIx {
     const G = B.glow, L = B.lit, pal = v.pal;
     this.red = !!v.reduced; // F6 움직임 줄이기
     const top = v.holo && v.holo._topActive ? v.holo._topActive(now) : null;
-    const cam = v.camera, H = (v.renderer && v.renderer.domElement.clientHeight) || (v.container && v.container.clientHeight) || 1;
+    const cam = v.camera, H = v.vh || (v.renderer && v.renderer.domElement.clientHeight) || (v.container && v.container.clientHeight) || 1;
     const kf = cam && cam.fov ? H / (2 * Math.tan((cam.fov * Math.PI) / 360)) : 0;
     const chips = this._chips || (this._chips = []);
     chips.length = 0;

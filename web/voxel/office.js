@@ -497,12 +497,16 @@ export class VoxelView {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this._ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this._ndc, this.camera);
-    const mesh = this.dLit.mesh;
+    return this._pickIn(this.dLit);
+  }
+  /** 묶음 b 에서 광선(this.raycaster)에 맞은 첫 주인 id | null */
+  _pickIn(b) {
+    const mesh = b.mesh;
     mesh.boundingSphere = null; // 매 프레임 바뀌므로 판정 때만 다시 계산
     mesh.boundingBox = null;
     const hits = this.raycaster.intersectObject(mesh, false);
     for (const h of hits) {
-      const id = this.dLit.owners[h.instanceId];
+      const id = b.owners[h.instanceId];
       if (id && this.vis.has(id) && !this._isDim(id) && !this._isOut(id)) return id; // 나가는 프로젝트는 고르지 않음
     }
     return null;
@@ -683,7 +687,7 @@ export class VoxelView {
   /** 캐릭터 하나 그리기 갈고리(Poly Studio 가 동물 캐릭터로 바꿈). far = 두 상자 원경 */
   _drawChar(ch, look, fx, L, G, far) { if (far) drawCharacterFar(ch, look, fx, L); else drawCharacter(ch, look, fx, L, G); }
   /** 홀로그램 층 갱신(vx-holo update) — 갈고리: LabView 가 반지름 보간 동안 m.pos 를 보간 자리로 바꿔 부름 */
-  _holoPass(now, dt) { this.holo.update(now, dt, this.camera, this.container.clientHeight || 1); }
+  _holoPass(now, dt) { this.holo.update(now, dt, this.camera, this.vh); }
   /** 끝난 기계를 지금 놓아줘도 되나(연구소: 승강판으로 내려가는 0.8초 뒤) — 오피스는 바로 */
   _machineExitReady(m, now) { return true; }
   /** 기계 초점 이름표 끝에 붙일 글(HTML, 연구소: 종류·종료 코드·정체 분). run = 늘 보이는 실행 이름표(정체 분은 꼬리표에 이미 있음) */
@@ -732,11 +736,13 @@ export class VoxelView {
     }
     return out;
   }
+  /** 하위 표현이 더 쓰는 묶음(폴리 스튜디오 책상 세트) — 페이드를 같이 검 */
+  _moreBatches() { return []; }
   /** 묶음 페이드 켜기·끄기(전체 보기에서 고른 프로젝트가 있거나 페이드 중일 때만) */
   _syncFade() {
     const on = this.scope.mode === 'all' && !!(this.pf.focus || this.pf.t.size);
     const fn = on ? this._fadeFn : null, bg = this.scene.background && this.scene.background.isColor ? this.scene.background : this.tokens.bg;
-    for (const b of [this.sLit, this.sGlow, this.sGlass, this.dLit, this.dGlow]) if (b) b.setFade(fn, bg);
+    for (const b of [this.sLit, this.sGlow, this.sGlass, this.dLit, this.dGlow, ...this._moreBatches()]) if (b) b.setFade(fn, bg);
     this._fadeOn = on;
   }
 
@@ -967,6 +973,7 @@ export class VoxelView {
 
   _resize() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    this.vw = w; this.vh = h; // 매 프레임 쓰는 곳은 이 값을(DOM 크기를 읽으면 배치 계산이 강제로 돈다)
     this.renderer.setSize(w, h);
     this.labelRenderer.setSize(w, h);
     this.camera.aspect = w / h;
@@ -1353,7 +1360,7 @@ export class VoxelView {
       for (const L of this._lblUsed) { const r = L.ref; if (r && r.pos && !L.fixed) { L.x = r.pos.x; L.z = r.pos.z + (r.type ? 0.6 : 0.55); } }
       const bc = this._bubCtx;
       bc.now = now; bc.narrow = this._narrow || !!this._farAll; bc.focusId = fid; bc.hoverId = hid; bc.quips = this.quips.on;
-      bc.width = this.container.clientWidth || 1; bc.height = this.container.clientHeight || 1;
+      bc.width = this.vw; bc.height = this.vh;
       bc.signRects = this._signScreenRects(bc.width, bc.height);
       this.bubbles.update(bc);
       return;
@@ -1462,7 +1469,7 @@ export class VoxelView {
     this._updateSigns();
     this.sess.updateCabLabels(); // 캐비닛 말풍선(파일명)
     bc.labels = used; bc.rooms = this._lblRooms = rl.slice(0, k);
-    bc.width = this.container.clientWidth || 1; bc.height = this.container.clientHeight || 1;
+    bc.width = this.vw; bc.height = this.vh;
     bc.signRects = this._signScreenRects(bc.width, bc.height);
     this.bubbles.update(bc);
   }

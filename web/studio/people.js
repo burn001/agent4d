@@ -37,14 +37,22 @@ export class StudioPeople {
     this.ready = false; this.failed = false;
     this.castShadow = false;
     this._seen = 0;
-    this.load();
+    this._loading = null; this._gone = false;
   }
 
-  async load() {
+  /** 모델 11개(약 2.8 MB)는 사람 직원을 처음 고를 때만 받음. 받는 중·받은 뒤엔 다시 받지 않고, 실패했으면 다음에 고를 때 다시 시도 */
+  ensure() {
+    if (!this.ready && !this._loading) this._loading = this._load().finally(() => { this._loading = null; });
+    return this._loading;
+  }
+
+  async _load() {
+    this.failed = false;
     const loader = new GLTFLoader();
     loader.setPath(BASE);
     try {
       const all = await Promise.all(PEOPLE.map((n) => loader.loadAsync(`character-${n}.glb`).then((g) => [n, g])));
+      if (this._gone) { for (const [, g] of all) freeScene(g.scene); return; } // 받는 사이 화면을 닫음
       for (const [n, g] of all) {
         g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
         this.src.set(n, { scene: g.scene, clips: g.animations, handX: handOffset(g.scene) });
@@ -150,13 +158,15 @@ export class StudioPeople {
   }
 
   dispose() {
+    this._gone = true;
     for (const I of [...this.inst.values()]) this._drop(I);
-    for (const S of this.src.values()) S.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; if (m.map) m.map.dispose(); m.dispose(); } });
-    this.src.clear();
+    for (const S of this.src.values()) freeScene(S.scene);
+    this.src.clear(); this.ready = false;
     if (this.group.parent) this.group.parent.remove(this.group);
   }
 }
 
+const freeScene = (s) => s.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); const m = o.material; if (m.map) m.map.dispose(); m.dispose(); } });
 const ease = (x) => x * x * (3 - 2 * x);
 
 /** 오른손 위치(오른팔 뼈 기준 x, 모델 단위) — 오른팔 뼈에 크게 묶인 꼭짓점 중 가장 바깥(−x, T자 팔 끝) */

@@ -170,61 +170,72 @@ function nearestFree(nav, x, z) {
 // 방향: 0 +x, 1 -x, 2 +z, 3 -z
 const DI = [1, -1, 0, 0], DJ = [0, 0, 1, -1];
 
-let _heap = { f: new Float64Array(1024), h: new Float64Array(1024), s: new Int32Array(1024), q: new Int32Array(1024) }; // A* 힙 작업 배열(모든 격자가 함께 씀 — 늘기만 함)
-/** 칸 s → 칸 g 4방향 A*(꺾임 벌점). 칸 번호 배열 또는 null */
-function astar(nav, s, g) {
+const _heap = { f: new Float64Array(1024), k: new Float64Array(1024), s: new Int32Array(1024) }; // A* 힙 작업 배열(모든 격자가 함께 씀 — 늘기만 함)
+let _work = null; // A* 칸 상태 작업 배열 — 모든 격자가 하나를 함께 씀(세대 번호로 비움, 큰 격자가 오면 늘림)
+/**
+ * 나눠 찾기: navPath(…, job) 에 주면 한 번에 step 칸까지만 펼치고, 덜 끝났으면 undefined — 같은 인자로 다시 부르면 이어 간다(결과는 한 번에 찾은 것과 같음).
+ * 바로 옆이라도 가구를 멀리 돌아야 하는 길은 큰 사무실 격자를 거의 다 훑어 하나에 20 ms 넘게 걸린다
+ */
+export function navJob(step = 20000) { return { step, on: false, nav: null, s: 0, g: 0, S: null, heap: { f: new Float64Array(1024), k: new Float64Array(1024), s: new Int32Array(1024) }, n: 0, seq: 0, exp: 0 }; }
+/** 칸 s → 칸 g 4방향 A*(꺾임 벌점). 칸 번호 배열 또는 null. job(navJob) 을 주면 나눠 찾음(덜 끝남 = undefined) */
+function astar(nav, s, g, job = null) {
   if (s === g) return [s];
   const { nx, nz, blocked, soft } = nav, N = nx * nz;
   const gi = g % nx, gj = (g / nx) | 0;
-  // 작업 배열은 격자마다 한 번만 만들고 세대 번호로 비운 것처럼 씀(큰 격자 — 연구소 ~290×290 — 에서 매번 수 MB 할당·채우기 없앰)
-  let S = nav._scratch;
-  if (!S || S.n !== N * 4) S = nav._scratch = { n: N * 4, G: new Float64Array(N * 4), P: new Int32Array(N * 4), mark: new Uint32Array(N * 4), gen: 0 };
-  if (++S.gen >= 0x7ffffff0) { S.mark.fill(0); S.gen = 1; }
+  // 작업 배열은 한 번만 만들고 세대 번호로 비운 것처럼 씀(큰 격자 — 연구소 ~290×290 — 에서 매번 수 MB 할당·채우기 없앰)
+  const more = !!job && job.on && job.nav === nav && job.s === s && job.g === g; // 이어 찾기
+  let S = job ? job.S : _work;
+  if (!S || S.n < N * 4) S = { n: N * 4, G: new Float64Array(N * 4), P: new Int32Array(N * 4), mark: new Uint32Array(N * 4), gen: 0 };
+  if (job) job.S = S; else _work = S;
+  if (!more && ++S.gen >= 0x7ffffff0) { S.mark.fill(0); S.gen = 1; }
   const gen = S.gen, Gb = S.G, Pb = S.P, mark = S.mark; // mark: gen*2 = 열림(G·P 유효), gen*2+1 = 닫힘 — 세대마다 2 칸 씀
   const OPEN = gen * 2, CLOSED = gen * 2 + 1;
-  // 이진 힙(f, h, 순번) — 형식 배열 + 구멍 옮기기(예전 일반 배열·swap 과 같은 순서·같은 길, 2～3배 빠름)
-  let Hp = _heap;
-  let hf = Hp.f, hh = Hp.h, hs = Hp.s, hq = Hp.q, n = 0, seq = 0;
+  // 이진 힙 — 순서 (f, h, 순번). h·순번을 정수 하나로 묶어(h 는 정수, 가중 격자는 1/5 단위) 비교를 둘로 줄임: 예전과 같은 순서·같은 길
+  const HM = N > NAV.BIG_N ? 5 : 1;
+  const hp = job ? job.heap : _heap;
+  let hf = hp.f, hk = hp.k, hs = hp.s, n = 0, seq = 0;
   const push = (f, h, st) => {
-    if (n === hf.length) { grow(); hf = Hp.f; hh = Hp.h; hs = Hp.s; hq = Hp.q; }
-    const q = seq++;
+    if (n === hf.length) {
+      const c = n * 2, F = new Float64Array(c), K = new Float64Array(c), Q = new Int32Array(c);
+      F.set(hf); K.set(hk); Q.set(hs); hp.f = F; hp.k = K; hp.s = Q; hf = F; hk = K; hs = Q;
+    }
+    const key = Math.round(h * HM) * 4194304 + seq++;
     let i = n++;
     while (i > 0) {
       const p = (i - 1) >> 1, pf = hf[p];
-      if (!(f < pf || (f === pf && (h < hh[p] || (h === hh[p] && q < hq[p]))))) break;
-      hf[i] = pf; hh[i] = hh[p]; hs[i] = hs[p]; hq[i] = hq[p]; i = p;
+      if (pf < f || (pf === f && hk[p] < key)) break;
+      hf[i] = pf; hk[i] = hk[p]; hs[i] = hs[p]; i = p;
     }
-    hf[i] = f; hh[i] = h; hs[i] = st; hq[i] = q;
+    hf[i] = f; hk[i] = key; hs[i] = st;
   };
   const pop = () => {
     const st = hs[0], last = --n;
     if (last > 0) {
-      const f = hf[last], h = hh[last], s2 = hs[last], q = hq[last];
+      const f = hf[last], key = hk[last], s2 = hs[last];
       let i = 0;
       for (;;) {
-        const l = 2 * i + 1, r = l + 1;
-        let m = -1, mf = f, mh = h, mq = q;
-        if (l < n && (hf[l] < mf || (hf[l] === mf && (hh[l] < mh || (hh[l] === mh && hq[l] < mq))))) { m = l; mf = hf[l]; mh = hh[l]; mq = hq[l]; }
-        if (r < n && (hf[r] < mf || (hf[r] === mf && (hh[r] < mh || (hh[r] === mh && hq[r] < mq))))) m = r;
-        if (m < 0) break;
-        hf[i] = hf[m]; hh[i] = hh[m]; hs[i] = hs[m]; hq[i] = hq[m]; i = m;
+        let m = 2 * i + 1;
+        if (m >= n) break;
+        const r = m + 1;
+        if (r < n && (hf[r] < hf[m] || (hf[r] === hf[m] && hk[r] < hk[m]))) m = r;
+        const mf = hf[m];
+        if (mf > f || (mf === f && hk[m] >= key)) break;
+        hf[i] = mf; hk[i] = hk[m]; hs[i] = hs[m]; i = m;
       }
-      hf[i] = f; hh[i] = h; hs[i] = s2; hq[i] = q;
+      hf[i] = f; hk[i] = key; hs[i] = s2;
     }
     return st;
-  };
-  const grow = () => {
-    const c = hf.length * 2, nf = new Float64Array(c), nh = new Float64Array(c), ns = new Int32Array(c), nq = new Int32Array(c);
-    nf.set(hf); nh.set(hh); ns.set(hs); nq.set(hq);
-    Hp = _heap = { f: nf, h: nh, s: ns, q: nq };
   };
   // 큰 격자(연구소)는 가중 A*(h × BIG_W) — 펼침을 크게 줄이고 길은 그대로 장애물 밖(조금 덜 짧을 수 있음). 사무실 크기 격자는 그대로
   const hw = N > NAV.BIG_N ? NAV.BIG_W : 1;
   const H = (c) => { const i = c % nx, j = (c / nx) | 0, di = Math.abs(i - gi), dj = Math.abs(j - gj); return (di + dj + (di && dj ? NAV.TURN : 0)) * hw; };
   const hs0 = H(s);
-  for (let d = 0; d < 4; d++) { const st = s * 4 + d; Gb[st] = 0; Pb[st] = -1; mark[st] = OPEN; push(hs0, hs0, st); }
-  let exp = 0, goal = -1;
+  if (more) { n = job.n; seq = job.seq; } else for (let d = 0; d < 4; d++) { const st = s * 4 + d; Gb[st] = 0; Pb[st] = -1; mark[st] = OPEN; push(hs0, hs0, st); }
+  let exp = more ? job.exp : 0, goal = -1;
+  if (job) job.on = false;
+  const stop = job ? exp + job.step : Infinity;
   while (n) {
+    if (exp >= stop) { job.on = true; job.nav = nav; job.s = s; job.g = g; job.n = n; job.seq = seq; job.exp = exp; return undefined; }
     const st = pop();
     if (mark[st] === CLOSED) continue;
     mark[st] = CLOSED;
@@ -357,23 +368,26 @@ const rk = (v) => Math.round(v * 1e4);
  * nav 상대 좌표 a → b 길. 반환 = 상대 좌표 점 배열(복사본) 또는 null(격자 밖·길 없음).
  * 끝점이 막힌 칸이면 가장 가까운 빈 칸 가운데(접근점)에서 끝난다 — 가구 안 목적지는 그 가구 앞.
  */
-export function navRoute(nav, a, b) {
+export function navRoute(nav, a, b, job = null) {
   const key = rk(a.x) + ',' + rk(a.z) + '>' + rk(b.x) + ',' + rk(b.z);
   const hit = nav.cache.get(key);
   if (hit !== undefined) { nav.cache.delete(key); nav.cache.set(key, hit); return hit && hit.map((p) => ({ x: p.x, z: p.z })); }
-  const res = route_(nav, a, b);
+  const res = route_(nav, a, b, 0, job);
+  if (res === undefined) return undefined; // 나눠 찾는 중
   nav.cache.set(key, res);
   if (nav.cache.size > NAV.CACHE) nav.cache.delete(nav.cache.keys().next().value);
   return res && res.map((p) => ({ x: p.x, z: p.z }));
 }
-function route_(nav, a, b, depth = 0) {
+function route_(nav, a, b, depth = 0, job = null) {
   const ca = cellOf(nav, a.x, a.z), cb = cellOf(nav, b.x, b.z);
   if (ca < 0 || cb < 0) return null;
   const sa = nav.blocked[ca] ? nearestFree(nav, a.x, a.z) : ca;
   const sb = nav.blocked[cb] ? nearestFree(nav, b.x, b.z) : cb;
   if (sa < 0 || sb < 0) return null;
-  if (nav.reach && compOf(nav)[sa] !== compOf(nav)[sb]) return null; // 넓은 몸 격자: 이어지지 않은 칸이면 A* 전체 펼침 없이 바로 null(큰 사무실 86 ms → 0)
-  const cells = astar(nav, sa, sb);
+  const comp = compOf(nav);
+  if (comp[sa] !== comp[sb]) return null; // → 모든 격자: 이어지지 않은 칸이면 A* 전체 펼침 없이 바로 null(큰 사무실 86 ms → 0)
+  const cells = astar(nav, sa, sb, job);
+  if (cells === undefined) return undefined;
   if (!cells) return null;
   if (nav.ramps && nav.ramps.length && depth < 4) { const r = rampRoute(nav, cells, a, b, depth); if (r) return r; } // 연구소 경사로: 축을 따라 곧게
   const nx = nav.nx;
@@ -421,13 +435,16 @@ function compOf(nav) {
 
 /** 점 → 가장 가까운 상자 거리 */
 function clearance(nav, x, z) {
-  let m = Infinity;
-  for (const b of nav.boxes) {
-    const dx = Math.max(b.minX - x, 0, x - b.maxX), dz = Math.max(b.minZ - z, 0, z - b.maxZ);
-    const d = dx > 0 || dz > 0 ? Math.hypot(dx, dz) : -Math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z);
-    if (d < m) m = d;
+  let m2 = Infinity, inn = 1; // 밖 = 제곱 거리 최솟값, 안(≤ 0) = 가장 깊은 값
+  const bs = nav.boxes;
+  for (let i = 0; i < bs.length; i++) {
+    const b = bs[i];
+    const dx = x < b.minX ? b.minX - x : x > b.maxX ? x - b.maxX : 0, dz = z < b.minZ ? b.minZ - z : z > b.maxZ ? z - b.maxZ : 0;
+    if (dx > 0 || dz > 0) { const d2 = dx * dx + dz * dz; if (d2 < m2) m2 = d2; continue; }
+    const d = -Math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z);
+    if (d < inn) inn = d;
   }
-  return m;
+  return inn <= 0 ? inn : Math.sqrt(m2);
 }
 const segClear = (nav, p, q, r) => {
   const L = Math.hypot(q.x - p.x, q.z - p.z), n = Math.max(1, Math.ceil(L / 0.04));
@@ -454,7 +471,19 @@ const _botSigT = new WeakMap(); // navBase → {sig, t} 배치 판을 처음 본
 export function botNavClock(t) { _botClock = t == null ? null : t; }
 /** 바퀴 로봇 격자를 다시 만든 횟수(바뀌면 길 다시 찾기) */
 export function botNavGen() { return _botNavGen; }
+const _sigs = new WeakMap(); // navBase → {지난 값들, sig}: 값이 같으면 문자열을 다시 만들지 않음(제자리 수정도 잡게 값으로 비교)
+const len_ = (a) => (a ? a.length : 0);
+const sameArr = (a, b) => { const n = len_(a); if (n !== b.length) return false; for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
 function roomSig(base) {
+  const o = base.origin, d = base.door, b = base.bounds, w = b.maxX - b.minX, h = b.maxZ - b.minZ, dx = d ? d.x - o.x : null;
+  const c = _sigs.get(base);
+  if (c && c.w === w && c.h === h && c.dx === dx && c.type === base.type && c.ext === base.ext && c.navSig === base.navSig && c.lead === !!base.leadDesk
+    && c.nd === len_(base.desks) && c.nr === len_(base.racks) && c.nb === len_(base.batches) && c.ns === len_(base.screens) && c.nt === len_(base.tables) && sameArr(base.bays, c.bays)) return c.sig;
+  const sig = roomSigOf(base);
+  _sigs.set(base, { w, h, dx, type: base.type, ext: base.ext, navSig: base.navSig, lead: !!base.leadDesk, nd: len_(base.desks), nr: len_(base.racks), nb: len_(base.batches), ns: len_(base.screens), nt: len_(base.tables), bays: [...(base.bays || [])], sig });
+  return sig;
+}
+function roomSigOf(base) {
   const o = base.origin, d = base.door;
   return [base.type, base.ext || 0, (base.bounds.maxX - base.bounds.minX).toFixed(3), (base.bounds.maxZ - base.bounds.minZ).toFixed(3),
     d ? (d.x - o.x).toFixed(3) : '', base.leadDesk ? 1 : 0, (base.desks || []).length, (base.racks || []).length, (base.batches || []).length,
@@ -530,7 +559,7 @@ const toLocalPt = (room, p) => {
  * 방 안 a → b 걷는 길(세계 좌표 [{x,z}], 첫 점 = a, 끝 점 = b 또는 b 가 가구 안이면 그 앞 접근점). 격자 밖·길 없음 → null.
  * 돌린 방은 지역 좌표에서 찾아 돌린다.
  */
-export function navPath(a, b, room, wide = false, discs = null) {
+export function navPath(a, b, room, wide = false, discs = null, job = null) {
   let nav = roomNav(room, wide);
   if (!nav) return null;
   const base = navBase(room), o = base.origin;
@@ -538,8 +567,8 @@ export function navPath(a, b, room, wide = false, discs = null) {
   const la = rot ? toLocalPt(room, a) : a, lb = rot ? toLocalPt(room, b) : b;
   const A = { x: la.x - o.x, z: la.z - o.z }, B = { x: lb.x - o.x, z: lb.z - o.z };
   if (discs && discs.length) { nav = withDiscs(nav, discs, room, base, A, B); if (!nav) return null; }
-  const rel = discs && discs.length ? route_(nav, A, B) : navRoute(nav, A, B);
-  if (!rel) return null;
+  const rel = discs && discs.length ? route_(nav, A, B) : navRoute(nav, A, B, job);
+  if (!rel) return rel === undefined ? undefined : null;
   const k = rot ? quarter(room.xf.k) : 0;
   const out = rel.map((p) => {
     const x = p.x + o.x, z = p.z + o.z;
@@ -672,6 +701,20 @@ export function navClearNear(room, cx, cz, R) {
   for (const b of nav.boxes) if (b.minX - R <= lx && lx <= b.maxX + R && b.minZ - R <= lz && lz <= b.maxZ + R) near.push(b);
   const sub = { boxes: near };
   return (x, z) => { const l = loc(x, z); return near.length ? clearance(sub, l.x - o.x, l.z - o.z) : Infinity; };
+}
+/** 꺾은선 pts(세계)를 반 칸 간격으로 본 막힘 표시(1 = 막힌 칸·격자 밖). 격자가 없으면 null */
+export function navBlockedMask(room, pts) {
+  const nav = roomNav(room);
+  if (!nav || !pts || pts.length < 2) return null;
+  const base = navBase(room), o = base.origin, rot = base !== room, out = [];
+  let p = rot ? toLocalPt(room, pts[0]) : pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    const q = rot ? toLocalPt(room, pts[i]) : pts[i], dx = q.x - p.x, dz = q.z - p.z;
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (NAV.CELL * 0.5) - 1e-6));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) { const c = cellOf(nav, p.x + dx * (k / n) - o.x, p.z + dz * (k / n) - o.z); out.push(c < 0 || nav.blocked[c] ? 1 : 0); }
+    p = q;
+  }
+  return Uint8Array.from(out);
 }
 /** 꺾은선 pts(세계) 가운데 상자 안을 지나는 점이 있는지(0.1 간격 표본, from 번째 점부터) */
 export function navPathBlocked(room, pts, from = 0) {

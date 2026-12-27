@@ -21,6 +21,8 @@ export const PARENT = {
   thighL: 'hips', shinL: 'thighL', footL: 'shinL',
   thighR: 'hips', shinR: 'thighR', footR: 'shinR',
 };
+/** 먼 모습(skin-core farPiecesOf)이 쓰는 뼈와 그 조상 — 부모가 먼저 */
+export const FAR_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'thighL', 'shinL', 'thighR', 'shinR'];
 /** 하체 가림(동작 층) — 뿌리 이동은 하체 층이 가진다. 나머지 뼈는 상체 */
 export const LOWER = new Set(['hips', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR']);
 
@@ -152,32 +154,38 @@ export function baseSkeletons(opts) {
 
 /**
  * 정방향 운동학. pose = { root: {x,y,z,yaw,pitch,roll}, rot: {bone: [rx,ry,rz]} } (없는 뼈 = 0)
+ * bones = 풀 뼈 목록(부모가 먼저). 먼 모습은 FAR_BONES 만 — 나머지 뼈의 out 은 지난 값이 남음
  * out[bone] = { p:[x,y,z] 세계, q:[x,y,z,w] 세계 } — 뿌리 위치는 쉬는 자세 hips 높이에 root.y 를 더한 것.
  */
-export function solve(skel, pose, out = {}, base = null) {
+export function solve(skel, pose, out = {}, base = null, bones = BONES) {
   const R = pose.root || {};
   const yaw = (base ? base.yaw : 0) + (R.yaw || 0);
-  const qRoot = qMul(qEuler(0, yaw, 0), qEuler(R.pitch || 0, 0, R.roll || 0));
+  const qYaw = qEuler(0, yaw, 0, _qy), qRoot = qMul(qYaw, qEuler(R.pitch || 0, 0, R.roll || 0, _ql), _qr);
   const bx = base ? base.x : 0, bz = base ? base.z : 0, by = base ? base.y || 0 : 0, sc = base && base.scale != null ? base.scale : 1;
-  const rot = pose.rot || {};
-  const tmpQ = [0, 0, 0, 1], tmpV = [0, 0, 0];
-  for (const b of BONES) {
-    const o = out[b] || (out[b] = { p: [0, 0, 0], q: [0, 0, 0, 1] });
-    const r = rot[b];
-    const lq = r ? qEuler(r[0] || 0, r[1] || 0, r[2] || 0, tmpQ) : qIdent();
-    const par = PARENT[b];
+  const rot = pose.rot || {}, tmpV = _tv;
+  if (!out.head) for (const b of BONES) if (!out[b]) out[b] = { p: [0, 0, 0], q: [0, 0, 0, 1] };
+  for (let i = 0; i < bones.length; i++) {
+    const b = bones[i], o = out[b], r = rot[b], par = PARENT[b];
+    let Pq, Pp;
     if (!par) {
-      const rl = skel.rest.hips;
-      const local = [(R.x || 0), rl[1] + (R.y || 0), (R.z || 0)];
-      qRot(qEuler(0, yaw, 0), local, tmpV);
-      o.p[0] = bx + tmpV[0] * sc; o.p[1] = by + tmpV[1] * sc; o.p[2] = bz + tmpV[2] * sc;
-      qMul(qRoot, lq, o.q);
-    } else {
-      const P = out[par];
-      qRot(P.q, skel.rest[b], tmpV);
-      o.p[0] = P.p[0] + tmpV[0] * sc; o.p[1] = P.p[1] + tmpV[1] * sc; o.p[2] = P.p[2] + tmpV[2] * sc;
-      qMul(P.q, lq, o.q);
-    }
+      _lv[0] = R.x || 0; _lv[1] = skel.rest.hips[1] + (R.y || 0); _lv[2] = R.z || 0;
+      qRot(qYaw, _lv, tmpV);
+      Pq = qRoot; _bp[0] = bx; _bp[1] = by; _bp[2] = bz; Pp = _bp;
+    } else { const P = out[par]; Pq = P.q; Pp = P.p; qRot(Pq, skel.rest[b], tmpV); }
+    o.p[0] = Pp[0] + tmpV[0] * sc; o.p[1] = Pp[1] + tmpV[1] * sc; o.p[2] = Pp[2] + tmpV[2] * sc;
+    if (r) qMul(Pq, qEuler(r[0] || 0, r[1] || 0, r[2] || 0, _ql), o.q);
+    else { o.q[0] = Pq[0]; o.q[1] = Pq[1]; o.q[2] = Pq[2]; o.q[3] = Pq[3]; }
   }
   return out;
+}
+const _qy = [0, 0, 0, 1], _qr = [0, 0, 0, 1], _ql = [0, 0, 0, 1], _tv = [0, 0, 0], _lv = [0, 0, 0], _bp = [0, 0, 0]; // solve 작업 배열
+
+/** 부위의 놓임 행렬(열 우선 16칸)을 a[o…] 에 바로 씀 = 이동 p · 회전 q · 크기 (sx, sy, sz) */
+export function writeTRS(a, o, x, y, z, q, sx, sy, sz) {
+  const qx = q[0], qy = q[1], qz = q[2], qw = q[3], x2 = qx + qx, y2 = qy + qy, z2 = qz + qz;
+  const xx = qx * x2, xy = qx * y2, xz = qx * z2, yy = qy * y2, yz = qy * z2, zz = qz * z2, wx = qw * x2, wy = qw * y2, wz = qw * z2;
+  a[o] = (1 - (yy + zz)) * sx; a[o + 1] = (xy + wz) * sx; a[o + 2] = (xz - wy) * sx; a[o + 3] = 0;
+  a[o + 4] = (xy - wz) * sy; a[o + 5] = (1 - (xx + zz)) * sy; a[o + 6] = (yz + wx) * sy; a[o + 7] = 0;
+  a[o + 8] = (xz + wy) * sz; a[o + 9] = (yz - wx) * sz; a[o + 10] = (1 - (xx + yy)) * sz; a[o + 11] = 0;
+  a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
 }

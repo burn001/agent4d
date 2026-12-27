@@ -6,12 +6,11 @@
 //   그래서 InstancedMesh 는 (형상, 음영, 외곽선) 묶음마다 하나 — 한 화풍만 쓰면 지금과 같은 수.
 import * as THREE from 'three';
 import { geometry, trisOf } from './studio-geo.js';
-import { LO_GEOS } from './skin-core.mjs';
+import { drawPlan } from './skin-core.mjs';
 import { CELL_SCALE, cellUV, faceCell } from './face-core.mjs';
 import { drawAtlas } from './face-atlas.js';
-import { qMul, qEuler, qRot } from './rig-core.mjs';
+import { qMul, qEuler, qRot, writeTRS } from './rig-core.mjs';
 
-const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const _qa = [0, 0, 0, 1], _qb = [0, 0, 0, 1], _v = [0, 0, 0];
 
 export class StudioCrowd {
@@ -20,6 +19,8 @@ export class StudioCrowd {
     parent.add(this.group);
     this.cap0 = cap;
     this.meshes = new Map();
+    this.slots = new Map();      // 묶음 키 → {ink, mesh}: 용량이 늘어 mesh 가 바뀌어도 계획은 그대로
+    this._plans = new WeakMap(); // 조각 배열 → {near, mid, far}
     const grad = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1); // 만화 음영 3단
     grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true; this.grad = grad;
     this.mats = {
@@ -89,14 +90,14 @@ export class StudioCrowd {
       this.group.remove(M); M.dispose(); if (M.userData.head) M.geometry.dispose();
       if (M.userData.ink) { this.group.remove(M.userData.ink); M.userData.ink.dispose(); }
     }
-    this.group.add(mesh); this.meshes.set(key, mesh);
+    this.group.add(mesh); this.meshes.set(key, mesh); this._slot(gkey, shade, ink).mesh = mesh;
     return mesh;
   }
 
   begin() { for (const m of this.meshes.values()) m.userData.n = 0; this.stats.people = 0; }
 
   /**
-   * @param C  characterOf(...) 결과(+ C._cols 캐시)
+   * @param C  characterOf(...) 결과
    * @param W  solve 결과
    * @param o  { lod:'near'|'mid'|'far', scale, face:'neutral'…, props:'paper'|…, hair:[rx,rz], tint:THREE.Color|null(흐림 섞기), tintK }
    */
@@ -105,33 +106,46 @@ export class StudioCrowd {
     if (sc <= 0.002) return;
     this.stats.people++;
     const list = lod === 'far' ? C.far : C.pieces;
-    const cols = lod === 'far' ? (C._farCols || (C._farCols = list.map((p) => new THREE.Color(p.color)))) : (C._cols || (C._cols = list.map((p) => new THREE.Color(p.color))));
     const ST = C.skel.style || {}, shade = lod === 'far' ? 'flat' : ST.shade || 'flat', ink = lod === 'near' && ST.outline > 0;
     if (ink) this.inkU.value = ST.outline;
-    const fc = lod === 'far' ? null : cellUV(...faceCell(o.face || 'neutral', ST.eye || 'dot'));
-    const hair = o.hair || null;
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i];
-      if (p.prop && p.prop !== o.props) continue;
-      if (lod === 'mid' && !p.core) continue;
-      const key = lod !== 'near' && LO_GEOS.has(p.geo) ? p.geo + ':lo' : p.geo;
-      const M = this._mesh(key, shade, ink && !p.minor), n = M.userData.n++;
-      const B = W[p.bone];
+    const cell = lod === 'far' ? null : faceCell(o.face || 'neutral', ST.eye || 'dot'), fc = cell && cellUV(cell[0], cell[1]);
+    const hair = o.hair || null, tint = o.tint && o.tintK > 0 ? o.tint : null, tk = o.tintK, props = o.props;
+    const plan = this._plan(list, lod, shade, ink);
+    for (let k = 0; k < plan.length; k++) {
+      const e = plan[k], p = e.p;
+      if (p.prop && p.prop !== props) continue;
+      const slot = e.slot;
+      let M = slot.mesh;
+      if (!M || M.userData.n >= M.userData.cap) M = this._mesh(e.key, shade, slot.ink);
+      const n = M.userData.n++, B = W[p.bone], sz = p.size;
       // 회전: 뼈 · 부위 고정 회전 · 머리카락 스프링
       let q = B.q;
-      if (p.rot || (p.dyn && hair)) {
-        const rx = (p.rot ? p.rot[0] : 0) + (p.dyn && hair ? hair[0] : 0), ry = p.rot ? p.rot[1] : 0, rz = (p.rot ? p.rot[2] : 0) + (p.dyn && hair ? hair[1] : 0);
-        q = qMul(B.q, qEuler(rx, ry, rz, _qa), _qb);
-      }
+      if (p.dyn && hair) { const r = p.rot; q = qMul(B.q, r ? qEuler(r[0] + hair[0], r[1], r[2] + hair[1], _qa) : qEuler(hair[0], 0, hair[1], _qa), _qb); }
+      else if (e.rot) q = qMul(B.q, e.rot, _qb);
       qRot(B.q, p.at, _v);
-      _p.set(B.p[0] + _v[0] * sc, B.p[1] + _v[1] * sc, B.p[2] + _v[2] * sc);
-      _q.set(q[0], q[1], q[2], q[3]);
-      _s.set(p.size[0] * sc, p.size[1] * sc, p.size[2] * sc);
-      _m.compose(_p, _q, _s);
-      M.setMatrixAt(n, _m);
-      if (o.tint && o.tintK > 0) { _c.copy(cols[i]).lerp(o.tint, o.tintK); M.setColorAt(n, _c); } else M.setColorAt(n, cols[i]);
+      writeTRS(M.instanceMatrix.array, n * 16, B.p[0] + _v[0] * sc, B.p[1] + _v[1] * sc, B.p[2] + _v[2] * sc, q, sz[0] * sc, sz[1] * sc, sz[2] * sc);
+      const c = e.col, A = M.instanceColor.array, j = n * 3;
+      if (tint) { A[j] = c.r + (tint.r - c.r) * tk; A[j + 1] = c.g + (tint.g - c.g) * tk; A[j + 2] = c.b + (tint.b - c.b) * tk; } else { A[j] = c.r; A[j + 1] = c.g; A[j + 2] = c.b; }
       if (M.userData.head) { const a = M.geometry.attributes.faceCell.array; a[n * 2] = fc[0]; a[n * 2 + 1] = fc[1]; }
     }
+  }
+
+  /** 조각 배열마다 한 번 만드는 계획(skin-core drawPlan) + 색 + 그릴 묶음 자리(slot). 배열이 열쇠라 옷을 갈아입으면(새 배열) 새로 만든다 */
+  _plan(list, lod, shade, ink) {
+    let P = this._plans.get(list);
+    if (!P) this._plans.set(list, (P = {}));
+    let pl = P[lod];
+    if (pl && pl.shade === shade && pl.ink === ink) return pl;
+    pl = P[lod] = drawPlan(list, lod);
+    pl.shade = shade; pl.ink = ink;
+    for (const e of pl) { e.slot = this._slot(e.key, shade, ink && !e.p.minor); e.col = new THREE.Color(e.p.color); }
+    return pl;
+  }
+  _slot(gkey, shade, ink) {
+    const key = gkey + '|' + shade + (ink ? '|o' : '');
+    let s = this.slots.get(key);
+    if (!s) this.slots.set(key, (s = { ink, mesh: this.meshes.get(key) || null }));
+    return s;
   }
 
   end() {
@@ -152,9 +166,8 @@ export class StudioCrowd {
 
   dispose() {
     for (const m of this.meshes.values()) { this.group.remove(m); m.dispose(); if (m.userData.head) m.geometry.dispose(); if (m.userData.ink) { this.group.remove(m.userData.ink); m.userData.ink.dispose(); } }
-    this.meshes.clear(); this.atlas.dispose(); this.grad.dispose(); this.ink.dispose();
+    this.meshes.clear(); this.slots.clear(); this._plans = new WeakMap(); this.atlas.dispose(); this.grad.dispose(); this.ink.dispose();
     for (const m of [...Object.values(this.mats), ...Object.values(this.faces)]) m.dispose();
     this.group.parent && this.group.parent.remove(this.group);
   }
 }
-const _c = new THREE.Color();

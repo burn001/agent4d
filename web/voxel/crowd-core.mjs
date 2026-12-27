@@ -216,11 +216,21 @@ export function separate(chars, dt, opt = CROWD, speed = 1, solid = null, obs = 
     }
     px[i] += mx; pz[i] += mz;
   };
+  // 짝 추리기: 둘 다 밀리지 않는 짝(책상에 선 사람끼리)은 돌지 않고, 가장 큰 상호작용 거리보다 먼 짝은 거리만 보고 넘김 — 짝을 보는 순서(i < j)는 그대로
+  const X = new Float64Array(n), Z = new Float64Array(n), mv = [];
+  let rMax = 0;
+  for (let i = 0; i < n; i++) { X[i] = list[i].pos.x; Z[i] = list[i].pos.z; if (rr[i] > rMax) rMax = rr[i]; if (w[i]) mv.push(i); }
+  const reach = Math.max(opt.HEAD_D, Math.max(opt.WALK_D, opt.MIN_D) + Math.max(0, 2 * rMax - opt.MIN_D) + 0.1), reach2 = reach * reach;
+  let m0 = 0;
   for (let i = 0; i < n; i++) {
-    const a = list[i];
-    for (let j = i + 1; j < n; j++) {
+    const a = list[i], wi = w[i], xi = X[i], zi = Z[i];
+    while (m0 < mv.length && mv[m0] <= i) m0++;
+    const end = wi ? n : mv.length;
+    for (let q = wi ? i + 1 : m0; q < end; q++) {
+      const j = wi ? q : mv[q], ex = X[j] - xi, ez = Z[j] - zi;
+      if (ex * ex + ez * ez > reach2) continue;
       const b = list[j];
-      if (w[i] + w[j] === 0 || !together(a, b)) continue;
+      if (!together(a, b)) continue;
       const body = Math.max(opt.MIN_D, rr[i] + rr[j]); // 두 몸이 닿는 거리(큰 동물은 사람보다 멀리)
       const md = (anc[i].walk && !anc[i].arrive) || (anc[j].walk && !anc[j].arrive) ? opt.WALK_D + (body - opt.MIN_D) : body;
       const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;

@@ -398,6 +398,15 @@ export function pxToE(b, unit) {
   return { l: Math.max(0, -b.x0) / unit, r: Math.max(0, b.x1) / unit, t: Math.max(0, -b.y0) / unit, b: Math.max(0, b.y1) / unit };
 }
 
+/** 앞서 잰 전체 맞춤 구도(f, 그때 상태 a)를 지금 상태 b 에서 그대로 써도 되는가 — 0.1초 안이고 비행 중이 아니며 장면·화면·설정이 그대로일 때만 */
+export const FIT_REUSE = 0.1;
+export function fitReusable(a, b, f) {
+  if (!a || !f || !(f.n > 0) || b.fly || a.fly || !b.c) return false;
+  const d = b.now - a.now;
+  return d >= 0 && d < FIT_REUSE && a.key === b.key && a.hold === b.hold && a.c === b.c && a.n === b.n && a.settling === b.settling
+    && a.fov === b.fov && a.aspect === b.aspect && a.prefs === b.prefs && a.h === b.h && a.min === b.min;
+}
+
 /**
  * 맞춤 구도 유지(히스테리시스): 노드 추가·퇴장으로 경계가 조금 바뀌면 움직이지 않는다.
  * - 지금 구도(중심 c·거리 D)로 다 못 담으면(필요 거리 > D × grow) 바로 다시 맞춤(여유 headroom 을 두어 조금 더 멀리)

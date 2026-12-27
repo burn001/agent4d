@@ -253,7 +253,7 @@ test('(7) 기동기 대시보드(_holoPass): 보간 동안 시퀀서 대시보�
   assert.ok(near(v.dash.get('L').x, nw.x) && near(v.dash.get('L').z, nw.z), '보간 끝 = 새 자리');
   // 원문: office.js 는 holo.update 를 _holoPass 한 곳에서만(갈고리) · LabView 가 덮어씀 · office 에 보간 코드 없음
   const off = readFileSync(path.join(WEB, 'voxel/office.js'), 'utf8');
-  assert.match(off, /\n {2}_holoPass\(now, dt\) \{ this\.holo\.update\(now, dt, this\.camera, this\.container\.clientHeight \|\| 1\); \}/);
+  assert.match(off, /\n {2}_holoPass\(now, dt\) \{ this\.holo\.update\(now, dt, this\.camera, this\.vh\); \}/);
   assert.equal((off.match(/this\.holo\.update\(/g) || []).length, 1);
   assert.match(off, /this\._holoPass\(now, dt\);/);
   assert.match(SRC, /\n {2}_holoPass\(now, dt\) \{[\s\S]*?super\._holoPass\(now, dt\); \} finally \{ this\._twSwapOut\(n\); \}/);

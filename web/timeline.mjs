@@ -85,6 +85,10 @@ export class TimelineModel {
   }
 }
 
+/** 띠를 그릴 때인가: ui-tidy 에서는 재생 중이거나 펼쳤을 때(tl-show)만 보인다(ui-tidy.css 와 같은 조건). cl = body.classList 꼴 */
+export const tlShouldDraw = (cl) => !cl.contains('ui-tidy') || cl.contains('replaying') || cl.contains('tl-show');
+const HIDE_MS = 500; // 사라지는 연출(0.35초) 동안은 계속 그림
+
 /**
  * DOM 띠. el 안에 canvas 하나 + 풍선. getColor(key) → CSS 색 문자열.
  * 반환: { push(ev, node), clear(), refreshTheme(), model, dispose() }
@@ -102,6 +106,12 @@ export function mountTimeline({ el, getNode = () => null, onPick = null, nowFn =
   let isLight = false;
   let raf = 0, W = 0, H = 0, dpr = 1, laid = [];
   let hover = null;
+  // 숨은 동안(투명도 0)은 그리지 않는다. 보이게 되는 순간 body 클래스 변화로 바로 다시 그림
+  const body = doc.body;
+  let shown = !body || tlShouldDraw(body.classList), hideAt = shown ? 0 : -Infinity;
+  const live = () => shown || performance.now() - hideAt < HIDE_MS;
+  const mo = body && new MutationObserver(() => { const s = tlShouldDraw(body.classList); if (s === shown) return; shown = s; if (s) kick(); else hideAt = performance.now(); });
+  if (mo) mo.observe(body, { attributes: true, attributeFilter: ['class'] });
 
   function refreshTheme() {
     const cs = getComputedStyle(doc.documentElement);
@@ -168,9 +178,9 @@ export function mountTimeline({ el, getNode = () => null, onPick = null, nowFn =
       }
     }
     ctx.globalAlpha = 1;
-    if (model.marks.length) raf = requestAnimationFrame(draw);
+    if (model.marks.length && live()) raf = requestAnimationFrame(draw);
   }
-  function kick() { if (!raf && W) raf = requestAnimationFrame(draw); }
+  function kick() { if (!raf && W && live()) raf = requestAnimationFrame(draw); }
 
   function hitAt(clientX, clientY) {
     const r = el.getBoundingClientRect();
@@ -206,9 +216,9 @@ export function mountTimeline({ el, getNode = () => null, onPick = null, nowFn =
   resize();
   return {
     model,
-    push(ev, node) { if (model.push(ev, node, nowFn())) kick(); },
+    push(ev, node) { const t = nowFn(); if (model.push(ev, node, t)) { if (!live()) model.prune(t); kick(); } },
     clear() { model.clear(); kick(); },
     refreshTheme,
-    dispose() { ro.disconnect(); cancelAnimationFrame(raf); el.innerHTML = ''; },
+    dispose() { ro.disconnect(); if (mo) mo.disconnect(); cancelAnimationFrame(raf); el.innerHTML = ''; },
   };
 }

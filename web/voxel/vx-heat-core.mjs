@@ -9,6 +9,13 @@
 //   · 몸짓은 시간 칸(SLOT)마다 (seed, 칸) 해시로 정해 결정적 — 같은 시각이면 같은 몸짓
 import { HeatBook, nodeHeat, HEAT, HOT_H, CRIT_H, WISP_H } from '../heat-core.mjs'; // 단계 경계 HOT_H(≈0.571 = 70%)·CRIT_H(≈0.857 = 90%), 데움 안 김 문턱 WISP_H(≈0.286 = 50%)
 
+/** 바닥 고리 조각(n개)의 자리·방향 표: c·s = 자리 각도 cos·sin, qc·qs = y축 회전(−각도 − 90°)의 행렬 cos·sin */
+export function ringTable(n) {
+  const c = new Float64Array(n), s = new Float64Array(n), qc = new Float64Array(n), qs = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const an = (i / n) * Math.PI * 2, ry = -an - Math.PI / 2; c[i] = Math.cos(an); s[i] = Math.sin(an); qc[i] = Math.cos(ry); qs[i] = Math.sin(ry); }
+  return { n, c, s, qc, qs };
+}
+
 export const TIRED = Object.freeze({
   WALK_K: Object.freeze([1, 0.92, 0.84, 0.74]),      // 걷는 속도 배율(단계별)
   SLUMP: Object.freeze([0, 0.03, 0.11, 0.19]),       // 상체 앞으로 숙임(lean, rad)

@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.15] - 2026-12-26
+
+### Changed
+
+- **Poly Studio and Voxel Office are much faster with many agents.** With about 235 agents joining, the frame rate went from around 20 to 50 or more on the test PC. Floor lines keep their route when the office grows instead of searching for every route again, long searches are spread over several frames, and hidden parts such as the closed event timeline are no longer drawn. For a few seconds after furniture is removed, a floor line may still show its old detour.
+- Poly Studio downloads the people models (about 2.8 MB) only when you pick People, so the first visit is lighter. Animals are shown until the models arrive.
+
+### Fixed
+
+- Poly Studio: an animal that changed outfit with the reasoning effort could get mismatched clothing colors.
+
+## [0.7.14] - 2026-12-26
+
+### Changed
+
+- **New desks in Poly Studio.** The boxy standing desks are now rounded wooden ones with a mushroom lamp, a mug and a potted sprout, and short staff stand on an arched wooden stool with a paw print. In the dark theme the mushroom lamps light up. Reasoning effort still shows on the desk: the lamp color, extra mugs, papers or a soda can. Desk sizes are the same, and Voxel Office and Voxel Lab are unchanged.
+
 ## [0.7.13] - 2026-12-22
 
 ### Added

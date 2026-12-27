@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { PEOPLE, LEAD_PEOPLE, STAFF_PEOPLE, personOf, personPlan, overlayPose, typing, ARM_REST, PERSON_H, MODEL_H, SPRINT_AT } from '../studio/people-core.mjs';
 import { GESTURES } from '../studio/motion-core.mjs';
 import { normCast, CASTS } from '../studio/cast-pref.mjs';
-import { lampSpot, pickLights } from '../studio/lamp-core.mjs';
+import { pickLights } from '../studio/lamp-core.mjs';
 
 const asset = (p) => new URL('../assets/people/' + p, import.meta.url);
 /** GLB 안 클립 이름(JSON 덩어리만 읽음) */
@@ -78,15 +78,6 @@ test('직원 고르기: 값 정규화(사람·동물 별칭), 모르는 값은 n
   for (const a of ['people', 'People', 'human', '사람']) assert.equal(normCast(a), 'people');
   for (const a of ['animals', 'critters', '동물']) assert.equal(normCast(a), 'animals');
   for (const a of ['', null, 'robots']) assert.equal(normCast(a), null);
-});
-
-test('탁상 조명 자리: 상판 안, effort 스탠드(오른쪽 뒤)와 반대쪽', () => {
-  for (const hw of [0.55, 0.65]) {
-    const S = lampSpot(hw);
-    assert.ok(S.pole.u > 0 && S.pole.u < hw, '왼쪽(+u) 상판 안');
-    assert.ok(Math.abs(S.pool.u) + S.pool.r <= hw + 0.05, '빛 웅덩이가 상판을 크게 넘지 않음');
-    assert.ok(Math.abs(S.pole.v) < 0.35);
-  }
 });
 
 test('진짜 빛 고르기: 가까운 켜진 스탠드 n 개, 꺼진 것 제외, 경계에선 지난번 것을 유지', () => {

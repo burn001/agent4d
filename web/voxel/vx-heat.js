@@ -3,10 +3,11 @@
 //   땀방울·불티는 기존 발광 묶음(dGlow)에 상자로. 상태 없는 입자(시각만으로 위치)라 버퍼·수명 관리가 없다.
 import * as THREE from 'three';
 import { UNIT_BOX } from './props.js';
-import { TIRED, heatParticles, glowLevel, heatHueOf, floorHeatOf, farBoost } from './vx-heat-core.mjs';
+import { TIRED, ringTable, heatParticles, glowLevel, heatHueOf, floorHeatOf, farBoost } from './vx-heat-core.mjs';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const _Y = new THREE.Vector3(0, 1, 0);
+const RING = ringTable(20); // 바닥 열기 고리 조각
 const _c = new THREE.Color(), _hc = new THREE.Color(), _hw = new THREE.Vector3();
 
 /** 반투명 상자 묶음(인스턴스마다 알파, 깊이 안 씀, 불투명·유리 뒤에 그림) */
@@ -62,6 +63,26 @@ export class HazeBatch {
     this.mesh.setMatrixAt(i, _m);
     this.mesh.instanceColor.setXYZ(i, c.r, c.g, c.b);
     this.alpha.array[i] = Math.min(1, a);
+  }
+  /** 바닥 고리: box 를 RING.n 번 부른 것과 같은 그림(각도 표로 행렬을 바로 씀). R = 반지름, seg·h·th = 조각 크기 */
+  ring(x, y, z, R, seg, h, th, c, a) {
+    if (!this.fade && a <= 0.004) return;
+    const T = RING, N = T.n;
+    while (this.n + N > this.cap) this._alloc(this.cap * 2);
+    const M = this.mesh.instanceMatrix.array, K = this.mesh.instanceColor.array, A = this.alpha.array;
+    const sx = Math.max(1e-4, seg), sy = Math.max(1e-4, h), sz = Math.max(1e-4, th);
+    for (let i = 0; i < N; i++) {
+      const px = x + T.c[i] * R, pz = z + T.s[i] * R;
+      let al = a;
+      if (this.fade) { const f = this.fade(px, pz); if (f <= 0) continue; al *= f; if (al <= 0.004) continue; }
+      const n = this.n++, o = n * 16, q = n * 3, C = T.qc[i], S = T.qs[i];
+      M[o] = C * sx; M[o + 1] = 0; M[o + 2] = -S * sx; M[o + 3] = 0;
+      M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 7] = 0;
+      M[o + 8] = S * sz; M[o + 9] = 0; M[o + 10] = C * sz; M[o + 11] = 0;
+      M[o + 12] = px; M[o + 13] = y; M[o + 14] = pz; M[o + 15] = 1;
+      K[q] = c.r; K[q + 1] = c.g; K[q + 2] = c.b;
+      A[n] = Math.min(1, al);
+    }
   }
   end() {
     const mesh = this.mesh, n = this.n;
@@ -135,10 +156,10 @@ export class VxHeat3D {
         const fs = 2 * R * 0.78 * (1 - 0.3 * j), fy = 0.025 + 0.004 * j;
         W.box(x, fy, z, fs, 0.02, fs, hc, da, ch.yaw); W.box(x, fy, z, fs, 0.02, fs, hc, da, ch.yaw + 0.785);
       }
-      const N = 20, th = 0.08 * B * k * fh.w, ra = (L ? 0.55 : 0.6) * fh.ring;
+      const N = RING.n, th = 0.08 * B * k * fh.w, ra = (L ? 0.55 : 0.6) * fh.ring;
       for (let j = 0; j < fh.rings; j++) { // 위험 = 테 두 겹
         const Rj = R * (1 + 0.24 * j), seg = (2 * Math.PI * Rj / N) * 1.04;
-        for (let i = 0; i < N; i++) { const an = (i / N) * Math.PI * 2; W.box(x + Math.cos(an) * Rj, 0.045, z + Math.sin(an) * Rj, seg, 0.025, th, hc, ra * (j ? 0.7 : 1), -an - Math.PI / 2); }
+        W.ring(x, 0.045, z, Rj, seg, 0.025, th, hc, ra * (j ? 0.7 : 1));
       }
     }
     if (this.fxN >= this.FX_CAP) return;

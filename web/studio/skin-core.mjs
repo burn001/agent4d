@@ -9,7 +9,7 @@
 //     minor = 중간 거리(LOD mid)에서 뺌 · dyn 'hair' = 머리카락 스프링 회전을 더함 · prop = 그 몸짓에서만 보임
 
 import { appearance, hash32, rng } from '../voxel/appearance-core.mjs';
-import { makeSkeleton } from './rig-core.mjs';
+import { makeSkeleton, qEuler } from './rig-core.mjs';
 import { pastel } from './style-core.mjs';
 
 export const GEOS = ['head', 'headR', 'limb', 'limbS', 'chest', 'abdomen', 'belly', 'pelvis', 'sphere', 'nub', 'rbox', 'ring', 'arc', 'cone', 'spike', 'capT', 'capS', 'capB', 'capL', 'capTR', 'capSR', 'capBR', 'capLR'];
@@ -230,6 +230,20 @@ function accessories(add, skel, A, W, Hh, D) {
 }
 
 /** 먼 거리: 머리·몸통·허벅지·정강이 6조각(≈100 삼각형), 팔 없음 */
+/**
+ * 그리기 계획(순수): 조각 배열 + 거리 단계 → 그릴 조각만 [{i(원래 번호), p, key(형상 키), rot(고정 회전 쿼터니언 | null)}].
+ * 같은 배열·같은 단계면 늘 같으므로 군중 렌더러가 배열마다 한 번만 만든다. 소품(prop)·머리카락 스프링은 그릴 때 정해져 여기서 거르지 않음
+ */
+export function drawPlan(list, lod) {
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (lod === 'mid' && !p.core) continue;
+    out.push({ i, p, key: lod !== 'near' && LO_GEOS.has(p.geo) ? p.geo + ':lo' : p.geo, rot: p.rot ? qEuler(p.rot[0], p.rot[1], p.rot[2]) : null });
+  }
+  return out;
+}
+
 export function farPiecesOf(skel, A) {
   const d = skel.dims, top = (TOP[A.top] || TOP.tee);
   const skirt = A.bottom === 'skirt' || A.bottom === 'dress' || top.skirt === 'dress';

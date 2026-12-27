@@ -83,7 +83,7 @@ export class VxClient {
   consolePos(root) { const c = this.screens.find((q) => q.root === root); return c ? this._v.set(c.x, c.y, c.z) : null; }
   /** 스크린 이름표·집기 사각형(프레임마다, draw 뒤) */
   _overlay() {
-    const v = this.view, cam = v.camera, W = v.container.clientWidth || 1, H = v.container.clientHeight || 1;
+    const v = this.view, cam = v.camera, W = v.vw || v.container.clientWidth || 1, H = v.vh || v.container.clientHeight || 1;
     const p = this._p || (this._p = new THREE.Vector3());
     this.hits.length = 0;
     const sized = [];
